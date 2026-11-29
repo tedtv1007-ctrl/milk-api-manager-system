@@ -18,6 +18,27 @@
       "skillPath": "skills/engineering/codebase-design/SKILL.md",
       "computedHash": "d40f025dc1b0f2020663260f38f2bcb8d6ed3523afb11e5fda624b01238677e8"
     },
+    "migrate-dotnet10-to-dotnet11": {
+      "source": "dotnet/skills",
+      "commit": "a273ceb823340c260b796ef49113b399430472a9",
+      "sourceType": "github",
+      "skillPath": "plugins/dotnet-upgrade/skills/migrate-dotnet10-to-dotnet11/SKILL.md",
+      "computedHash": "969efcd511c55d4cbb2a14136fa0a0d50e1e6ac39a4a346a8482a2df141147e2"
+    },
+    "migrate-dotnet8-to-dotnet9": {
+      "source": "dotnet/skills",
+      "commit": "a273ceb823340c260b796ef49113b399430472a9",
+      "sourceType": "github",
+      "skillPath": "plugins/dotnet-upgrade/skills/migrate-dotnet8-to-dotnet9/SKILL.md",
+      "computedHash": "b765e5c22e95f4665e3e556d9c5a957792f3218134e2dcf4ce66d46366ef44ff"
+    },
+    "migrate-dotnet9-to-dotnet10": {
+      "source": "dotnet/skills",
+      "commit": "a273ceb823340c260b796ef49113b399430472a9",
+      "sourceType": "github",
+      "skillPath": "plugins/dotnet-upgrade/skills/migrate-dotnet9-to-dotnet10/SKILL.md",
+      "computedHash": "369111568ec40b48dd3830ea96d3b73f652ae38fd726ede3191cb8d2ce8ab2e9"
+    },
     "monitoring-observability": {
       "source": "supercent-io/skills-template",
       "sourceType": "github",
