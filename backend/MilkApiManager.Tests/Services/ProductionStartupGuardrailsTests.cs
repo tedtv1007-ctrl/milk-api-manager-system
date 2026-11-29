@@ -105,7 +105,8 @@ public class ProductionStartupGuardrailsTests
     {
         var map = new Dictionary<string, string?>
         {
-            ["ConnectionStrings:DefaultConnection"] = connectionString
+            ["ConnectionStrings:DefaultConnection"] = connectionString,
+            ["APISIX_ADMIN_URL"] = "https://gateway.example.invalid/apisix/admin/"
         };
 
         for (var i = 0; i < allowedOrigins.Length; i++)

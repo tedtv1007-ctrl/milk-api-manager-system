@@ -1,25 +1,39 @@
 {
-  "version": 1,
+  "version": 2,
   "skills": {
     ".NET Conventions": {
       "source": "exceptionless/exceptionless",
       "sourceType": "github",
-      "computedHash": "576580a128871e3c94d3e9e2009abfdeb68a2f81ae2738101b1e55ae4cd68ad9"
+      "computedHash": "eedee7fdc74e6e515dcc73173b96c07d6279bd05192b8cb9239e1d84448c9325"
     },
     "api-gateway": {
       "source": "maton-ai/api-gateway-skill",
       "sourceType": "github",
-      "computedHash": "9968eef34ce0b04374b811d26744a115c72714027be43df01e74c8203f60c79d"
+      "computedHash": "72f3d09413f6a1af661cfb31c44c6ee6cffa9dd3c8464239bcd7dd1b28346fc7"
+    },
+    "codebase-design": {
+      "source": "mattpocock/skills",
+      "commit": "bbadaa631c37af594e5a05c9cefacd9956136b18",
+      "sourceType": "github",
+      "skillPath": "skills/engineering/codebase-design/SKILL.md",
+      "computedHash": "d40f025dc1b0f2020663260f38f2bcb8d6ed3523afb11e5fda624b01238677e8"
     },
     "monitoring-observability": {
       "source": "supercent-io/skills-template",
       "sourceType": "github",
-      "computedHash": "3ef1ac3fc38698642694c6de5e648c45908b1451e48f77de67c841679746b28d"
+      "computedHash": "703cdbfdf9d88f47f5e0745f140bce9a2e342d886018566f269d84f4d9cfba91"
     },
     "postgresql-optimization": {
       "source": "github/awesome-copilot",
       "sourceType": "github",
-      "computedHash": "8022448de70ba9a485e3b5bce34c5bbc644f93eb39b68431c9f7dabcf03aeb09"
+      "computedHash": ""
+    },
+    "testcontainers-integration-tests": {
+      "source": "Aaronontheweb/dotnet-skills",
+      "commit": "02ff3c2aa206c7ad1ba1dd10e39da6b560e3e0de",
+      "sourceType": "github",
+      "skillPath": "skills/testcontainers/SKILL.md",
+      "computedHash": "664ff343097184d18820d88620ff116ec3d59fa912885ccf3536745fda43a732"
     }
   }
 }

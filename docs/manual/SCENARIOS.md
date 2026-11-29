@@ -932,7 +932,7 @@ curl -X POST http://localhost:5001/api/circuitbreaker \
 
 #### Step 2：管理員審核
 
-1. 管理員登入系統 (`admin` / `admin`)
+1. 正式環境使用對應 Admin 群組的企業帳號登入；本機 Demo 的管理介面不要求企業登入。不要在正式站台使用示範帳密。
 2. 使用 API 查詢待審核申請：
    ```bash
    curl http://localhost:5001/api/accessrequest \

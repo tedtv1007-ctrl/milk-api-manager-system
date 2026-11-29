@@ -45,6 +45,9 @@ jobs:
           restore-keys: node-
 
       # 1.6 Run Unit Tests (independent of Docker services)
+      - name: Check production Compose isolation with dummy settings
+        run: python scripts/test-production-compose.py
+
       - name: Run .NET Unit Tests
         run: dotnet test backend/ --logger "trx;LogFileName=unit-results.trx" --results-directory ./test-results
 

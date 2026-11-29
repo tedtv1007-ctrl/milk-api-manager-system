@@ -14,10 +14,7 @@ var useInMemoryDatabase = DatabaseProviderConfiguration.ShouldUseInMemoryDatabas
     builder.Configuration,
     isTestMode);
 
-if (!isTestMode)
-{
-    ProductionStartupGuardrails.ValidateForWorker(builder.Configuration, builder.Environment);
-}
+ProductionStartupGuardrails.ValidateForWorker(builder.Configuration, builder.Environment);
 
 // ===== Strongly-typed Options =====
 builder.Services.Configure<ApisixOptions>(builder.Configuration.GetSection(ApisixOptions.SectionName));

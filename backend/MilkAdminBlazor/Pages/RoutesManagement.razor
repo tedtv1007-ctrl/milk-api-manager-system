@@ -2,6 +2,8 @@
 @using MilkAdminBlazor.Data
 @inject ApisixService ApisixService
 @inject ISnackbar Snackbar
+@inject IWebHostEnvironment Hosting
+@inject Microsoft.AspNetCore.Components.Authorization.AuthenticationStateProvider AuthState
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <div class="milk-page-header d-flex justify-space-between align-center">
@@ -9,7 +11,7 @@
             <MudText Typo="Typo.h4">⚡ Routes Management</MudText>
             <MudText Typo="Typo.body2">Create, edit, and delete APISIX routes with plugin configuration.</MudText>
         </div>
-        <MudButton Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddNew">Create Route</MudButton>
+        <MudButton Disabled="@(!_canWrite)" Variant="Variant.Filled" Color="Color.Primary" StartIcon="@Icons.Material.Filled.Add" OnClick="AddNew">Create Route</MudButton>
     </div>
 
     <MudTable Items="@_routes" Hover="true" Striped="true" Elevation="0" Loading="@_loading" Class="rounded-lg">
@@ -69,9 +71,9 @@
                 }
             </MudTd>
             <MudTd DataLabel="Actions" Style="text-align:right">
-                <MudIconButton Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => EditRoute(context))" />
+                <MudIconButton Disabled="@(!_canWrite)" Icon="@Icons.Material.Filled.Edit" Color="Color.Primary" Size="Size.Small" OnClick="@(() => EditRoute(context))" />
                 <MudIconButton Icon="@Icons.Material.Filled.ContentCopy" Color="Color.Default" Size="Size.Small" OnClick="@(() => ViewJson(context))" />
-                <MudIconButton Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteRoute(context))" />
+                <MudIconButton Disabled="@(!_canWrite)" Icon="@Icons.Material.Filled.Delete" Color="Color.Error" Size="Size.Small" OnClick="@(() => DeleteRoute(context))" />
             </MudTd>
         </RowTemplate>
     </MudTable>
@@ -167,7 +169,18 @@
 
     private readonly string[] _allMethods = { "GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS" };
 
-    protected override async Task OnInitializedAsync() => await LoadRoutes();
+    private bool _canWrite;
+
+    protected override async Task OnInitializedAsync()
+    {
+        if (Hosting.IsProduction())
+        {
+            var user = (await AuthState.GetAuthenticationStateAsync()).User;
+            _canWrite = user.IsInRole("Operator") || user.IsInRole("Admin");
+        }
+        else _canWrite = true;
+        await LoadRoutes();
+    }
 
     private async Task LoadRoutes()
     {

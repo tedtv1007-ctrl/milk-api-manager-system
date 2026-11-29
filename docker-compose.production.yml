@@ -1,0 +1,96 @@
+# Standalone file: do not merge with the demo compose file.
+name: milk-management-production
+
+x-common: &common
+  DOTNET_ENVIRONMENT: Production
+  ASPNETCORE_ENVIRONMENT: Production
+  USE_TEST_MODE: ${USE_TEST_MODE:-false}
+  USE_DEMO_AUTH: ${USE_DEMO_AUTH:-false}
+  Database__UseInMemory: "false"
+  ConnectionStrings__DefaultConnection: ${MILK_DB_CONNECTION:?TLS PostgreSQL connection string required}
+  APISIX_ADMIN_URL: ${APISIX_ADMIN_URL:?Private APISIX Admin URL required}
+  APISIX_ADMIN_KEY: ${APISIX_ADMIN_KEY:?APISIX admin key required}
+  APISIX_PUBLIC_URL: ${APISIX_PUBLIC_URL:?Gateway URL required}
+  PROMETHEUS_URL: ${PROMETHEUS_URL:?Private metrics URL required}
+  LOGSTASH_URL: ${LOGSTASH_URL:?Private audit log receiver required}
+  Sync__Blacklist__UseOutbox: "true"
+  Sync__Blacklist__EnableReconcile: "true"
+  AuditLog__UseDurableShipping: "true"
+  AuditLog__EnableLogstashShipping: "true"
+
+x-identity: &identity
+  Oidc__Authority: ${OIDC_AUTHORITY:?HTTPS issuer required}
+  Oidc__GroupClaim: ${OIDC_GROUP_CLAIM:?Group claim name required}
+  Oidc__Groups__Admin: ${OIDC_ADMIN_GROUP:?Admin group required}
+  Oidc__Groups__Operator: ${OIDC_OPERATOR_GROUP:?Operator group required}
+  Oidc__Groups__Viewer: ${OIDC_VIEWER_GROUP:?Viewer group required}
+
+x-api: &api
+  build:
+    context: ./backend
+    dockerfile: MilkApiManager/Dockerfile
+  environment:
+    <<: [*common, *identity]
+    Oidc__Audience: ${OIDC_API_AUDIENCE:?Management API audience required}
+    API_AUTH_KEY: ${API_AUTH_KEY:?Automation key required}
+    Management__Origin: ${ADMIN_ORIGIN:?Public HTTPS admin origin required}
+    Oidc__ApiScope: ${OIDC_TOKEN_SCOPE:?Delegated scope value in the access token required}
+    Oidc__ScopeClaim: ${OIDC_SCOPE_CLAIM:-scope}
+  security_opt: [no-new-privileges:true]
+
+services:
+  migrate:
+    <<: *api
+    command: ["--migrate-only"]
+    healthcheck:
+      disable: true
+
+  milk-backend:
+    <<: *api
+    restart: unless-stopped
+    depends_on:
+      migrate: {condition: service_completed_successfully}
+    volumes: [vault:/app/vault_storage]
+
+  milk-worker:
+    build:
+      context: ./backend
+      dockerfile: MilkWorker/Dockerfile
+    environment: *common
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    depends_on:
+      milk-backend: {condition: service_healthy}
+    volumes: [vault:/app/vault_storage]
+
+  milk-admin-ui:
+    build:
+      context: ./backend
+      dockerfile: MilkAdminBlazor/Dockerfile
+    restart: unless-stopped
+    security_opt: [no-new-privileges:true]
+    environment:
+      <<: *identity
+      ASPNETCORE_ENVIRONMENT: Production
+      DOTNET_ENVIRONMENT: Production
+      AllowedHosts: ${ADMIN_HOST:?Public admin DNS name required};localhost
+      ASPNETCORE_URLS: https://+:8443
+      ASPNETCORE_Kestrel__Certificates__Default__Path: /run/secrets/admin_tls
+      ASPNETCORE_Kestrel__Certificates__Default__Password: ${ADMIN_TLS_PASSWORD:?PFX password required}
+      BackendApiUrl: http://milk-backend:8080
+      Oidc__ClientId: ${OIDC_CLIENT_ID:?Web client id required}
+      Oidc__ClientSecret: ${OIDC_CLIENT_SECRET:?Web client secret required}
+      Oidc__ApiScope: ${OIDC_API_SCOPE:?Delegated API scope required}
+    secrets: [admin_tls]
+    ports: ["127.0.0.1:8443:8443"]
+    healthcheck:
+      test: ["CMD", "curl", "-fk", "https://localhost:8443/health"]
+    depends_on:
+      milk-backend: {condition: service_healthy}
+
+secrets:
+  admin_tls:
+    file: ${ADMIN_TLS_PFX:?Path to TLS PFX outside repository required}
+
+volumes:
+  vault:

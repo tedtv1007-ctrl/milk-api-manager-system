@@ -75,8 +75,7 @@
         loading = true;
         try
         {
-            // In a real environment, this URL should be configured
-            rules = await Http.GetFromJsonAsync<List<AlertRule>>("http://localhost:5000/api/AlertRules") ?? new();
+            rules = await Http.GetFromJsonAsync<List<AlertRule>>("api/AlertRules") ?? new();
         }
         catch (Exception ex)
         {
@@ -94,7 +93,7 @@
         if (useMattermost) newRule.NotificationChannels.Add("Mattermost");
         if (useEmail) newRule.NotificationChannels.Add("Email");
 
-        var response = await Http.PostAsJsonAsync("http://localhost:5000/api/AlertRules", newRule);
+        var response = await Http.PostAsJsonAsync("api/AlertRules", newRule);
         if (response.IsSuccessStatusCode)
         {
             Snackbar.Add("Rule added successfully", Severity.Success);
@@ -105,13 +104,13 @@
 
     private async Task ToggleRule(string id)
     {
-        await Http.PutAsync($"http://localhost:5000/api/AlertRules/{id}/toggle", null);
+        await Http.PutAsync($"api/AlertRules/{id}/toggle", null);
         await LoadRules();
     }
 
     private async Task DeleteRule(string id)
     {
-        await Http.DeleteAsync($"http://localhost:5000/api/AlertRules/{id}");
+        await Http.DeleteAsync($"api/AlertRules/{id}");
         await LoadRules();
     }
 }

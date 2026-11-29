@@ -130,6 +130,17 @@ flowchart TB
 
 ## 🚀 快速啟動 (Quick Start)
 
+下列啟動步驟僅供 Demo。正式環境使用獨立的 `docker-compose.production.yml`，不要與 Demo Compose 合併。
+
+**正式部署入口：** [維運手冊：設定、預檢與驗收](docs/manual/OPERATIONS_GUIDE.md) ｜ [使用者手冊：登入與角色](docs/manual/USER_GUIDE.md#3-認證與權限管理-rbac)
+
+1. 準備可由容器連線的內網 PostgreSQL、APISIX、Prometheus 與 Logstash。PostgreSQL 建議使用 `SSL Mode=VerifyFull` 並信任資料庫 CA。APISIX 管理端點應使用內網 HTTPS；etcd 不需供 Milk 存取。正式 Compose 不會建立或發布這些服務；既有服務的防火牆仍須由部署者限制。
+2. 在企業 OIDC 註冊 confidential web client（authorization code + PKCE），回呼為 `https://<管理主機>/signin-oidc`（含實際外部連接埠）。要求 IdP 在 **ID token 和 API 的 JWT access token** 都提供 `sub` 及群組 claim。設定三個不同的群組值；API 只接受目標 audience、委派 scope 與已對應群組。`OIDC_API_SCOPE` 是登入時請求的 scope，`OIDC_TOKEN_SCOPE` 是 token 中的實際值，`OIDC_SCOPE_CLAIM` 預設 `scope`。不支援 opaque token 或需另查目錄的群組清單。
+3. 由秘密管理系統注入 Compose 所需變數（清單在正式 YAML 的 `${…:?…}`），勿把實際值提交到 Git。提供管理站台的 PFX、DNS 名稱及 HTTPS origin；以受信任的入口轉送至本機 `127.0.0.1:8443`，保留原始 Host，並支援 WebSocket。只有管理 UI 發布到主機；後端 API 僅在 Compose 網路內。機器整合可在受控內網以 `X-API-KEY` 呼叫；此憑證有管理權，不提供給瀏覽器。既有自動化若在其他網路，需另行配置受控連線。
+4. 注入正式設定後，在專案根目錄執行 `python scripts/check-production-compose.py`。此預檢不啟動服務、不輸出密鑰，會拒絕 Demo 模式與不符合規定的主機埠。通過後再依維運手冊部署及驗收；預檢無法取代實際登入、網路與資料庫測試。
+
+**預備環境驗收：** 在未登入的瀏覽器開啟管理頁應轉往 IdP。Viewer 能讀路由、直接對 API 修改路由應收到 403；Admin 修改測試路由後，稽核紀錄應包含其 `sub`、時間與路由 ID。沒有對應群組的使用者無法登入。另從非管理網路確認無法連線到管理 API、APISIX Admin、etcd 與資料庫。
+
 ### 1. 啟動基礎設施 (Docker)
 ```bash
 docker-compose up -d
@@ -158,7 +169,7 @@ CI smoke environment uses `USE_TEST_MODE=true` to mock APISIX and demo authentic
 ## 🔑 Demo 預設帳密 (Default Credentials)
 
 > [!NOTE]
-> 系統內建預設值，**不需要任何 `.env` 即可直接啟動 Demo**。正式上線時請建立 `.env` 覆蓋預設值（參考 `.env.example`）。
+> 以下帳密與網址只適用本機 Demo。正式環境使用獨立 Compose 與企業 IdP；不是在 Demo 設定上更換密碼即可上線。
 
 | 服務 | URL | 預設帳密 |
 |---|---|---|
@@ -170,7 +181,7 @@ CI smoke environment uses `USE_TEST_MODE=true` to mock APISIX and demo authentic
 | Kibana | `http://localhost:5601` | 無需登入 |
 | APISIX Dashboard | `http://localhost:9000` | 見 `dashboard_conf/conf.yaml` |
 | PostgreSQL | `localhost:5432` | `milk_user` / `milk_password` |
-| Health Check | `http://localhost:5001/health` | 無需登入 |
+| API Readiness | `http://localhost:5001/health/ready` | 無需登入 |
 
 ### SSO Demo 帳號 (USE_TEST_MODE=true)
 

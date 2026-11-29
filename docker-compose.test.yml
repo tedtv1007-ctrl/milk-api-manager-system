@@ -1,7 +1,7 @@
 services:
   milk-db:
     image: postgres:17-alpine
-    restart: always
+    restart: "no"
     environment:
       - POSTGRES_USER=${POSTGRES_USER:-milk_user}
       - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:-milk_password}
@@ -20,7 +20,7 @@ services:
     build:
       context: ./backend
       dockerfile: MilkApiManager/Dockerfile
-    restart: always
+    restart: "no"
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - USE_TEST_MODE=true
@@ -48,7 +48,7 @@ services:
     build:
       context: ./backend
       dockerfile: MilkWorker/Dockerfile
-    restart: always
+    restart: "no"
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - USE_TEST_MODE=true
@@ -64,7 +64,7 @@ services:
     build:
       context: ./backend
       dockerfile: MilkAdminBlazor/Dockerfile
-    restart: always
+    restart: "no"
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
       - BackendApiUrl=http://milk-backend:8080

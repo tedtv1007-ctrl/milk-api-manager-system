@@ -1,3 +1,4 @@
+@inject HttpClient ManagementClient
 <Router AppAssembly="@typeof(Program).Assembly">
     <Found Context="routeData">
         <RouteView RouteData="@routeData" DefaultLayout="@typeof(MilkAdminBlazor.Shared.MainLayout)" />
@@ -10,3 +11,13 @@
         </LayoutView>
     </NotFound>
 </Router>
+
+@code {
+    [Parameter] public string? AccessToken { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (!string.IsNullOrEmpty(AccessToken))
+            ManagementClient.DefaultRequestHeaders.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", AccessToken);
+    }
+}

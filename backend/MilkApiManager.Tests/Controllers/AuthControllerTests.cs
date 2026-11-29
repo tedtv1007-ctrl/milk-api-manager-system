@@ -44,7 +44,8 @@ public class AuthControllerTests
                 UseTestMode = true,
                 UseDemoAuth = true
             }));
-        _controller = new AuthController(_authService, Mock.Of<ILogger<AuthController>>());
+        _controller = new AuthController(_authService, Mock.Of<ILogger<AuthController>>(),
+            Mock.Of<Microsoft.Extensions.Hosting.IHostEnvironment>(e => e.EnvironmentName == "Development"));
         
         // Set up HttpContext so HttpContext.RequestAborted is available
         _controller.ControllerContext = new ControllerContext

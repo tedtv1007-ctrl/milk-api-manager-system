@@ -1,7 +1,7 @@
 services:
   apisix:
     image: apache/apisix:3.11.0-debian
-    restart: always
+    restart: "no"
     mem_limit: 512m
     environment:
       - APISIX_ETCD_HOST=http://etcd:2379
@@ -21,7 +21,7 @@ services:
 
   etcd:
     image: quay.io/coreos/etcd:v3.5.15
-    restart: always
+    restart: "no"
     environment:
       - ALLOW_NONE_AUTHENTICATION=${ETCD_ALLOW_NONE_AUTH:-yes}  # Set to 'no' in production with ETCD_ROOT_PASSWORD
       - ETCD_ADVERTISE_CLIENT_URLS=http://0.0.0.0:2379
@@ -33,7 +33,7 @@ services:
 
   apisix-dashboard:
     image: apache/apisix-dashboard:3.0.1-alpine
-    restart: always
+    restart: "no"
     volumes:
       - ./dashboard_conf/conf.yaml:/usr/local/apisix-dashboard/conf/conf.yaml:ro
     ports:
@@ -45,7 +45,7 @@ services:
 
   jaeger:
     image: jaegertracing/all-in-one:1.62.0
-    restart: always
+    restart: "no"
     ports:
       - "16686:16686" # Jaeger UI
       - "4317:4317" # OTLP gRPC
@@ -55,7 +55,7 @@ services:
 
   prometheus:
     image: prom/prometheus:v3.2.1
-    restart: always
+    restart: "no"
     command:
       - "--config.file=/etc/prometheus/prometheus.yml"
       - "--web.enable-lifecycle"
@@ -70,7 +70,7 @@ services:
 
   grafana:
     image: grafana/grafana:11.5.2
-    restart: always
+    restart: "no"
     environment:
       - GF_AUTH_ANONYMOUS_ENABLED=false
       - GF_AUTH_ANONYMOUS_ORG_ROLE=Viewer
@@ -127,7 +127,7 @@ services:
 
   milk-db:
     image: postgres:17-alpine
-    restart: always
+    restart: "no"
     mem_limit: 512m
     environment:
       - POSTGRES_USER=${POSTGRES_USER:-milk_user}
@@ -170,7 +170,7 @@ services:
     build:
       context: ./backend
       dockerfile: MilkApiManager/Dockerfile
-    restart: always
+    restart: "no"
     mem_limit: 512m
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
@@ -206,7 +206,7 @@ services:
     build:
       context: ./backend
       dockerfile: MilkWorker/Dockerfile
-    restart: always
+    restart: "no"
     mem_limit: 256m
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
@@ -234,7 +234,7 @@ services:
     build:
       context: ./backend
       dockerfile: MilkAdminBlazor/Dockerfile
-    restart: always
+    restart: "no"
     mem_limit: 256m
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
@@ -260,7 +260,7 @@ services:
     build:
       context: ./demo
       dockerfile: MilkDemo.Api/Dockerfile
-    restart: always
+    restart: "no"
     mem_limit: 256m
     environment:
       - ASPNETCORE_ENVIRONMENT=Development
@@ -291,7 +291,7 @@ services:
     build:
       context: ./demo
       dockerfile: MilkDemo.WebApp/Dockerfile
-    restart: always
+    restart: "no"
     mem_limit: 128m
     security_opt:
       - no-new-privileges:true

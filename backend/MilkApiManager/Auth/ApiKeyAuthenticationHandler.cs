@@ -67,7 +67,7 @@ public class ApiKeyAuthenticationHandler : AuthenticationHandler<ApiKeyAuthentic
             return Task.FromResult(AuthenticateResult.Success(ticket));
         }
 
-        Logger.LogWarning("Invalid API Key provided. Provided: {Provided}, Expected (masked): {Expected}", providedKey, _apiKey.Substring(0, Math.Min(5, _apiKey.Length)) + "...");
+        Logger.LogWarning("Invalid API key provided.");
         return Task.FromResult(AuthenticateResult.Fail("Invalid API Key provided."));
     }
 }

@@ -6,7 +6,6 @@ namespace MilkApiManager.Services;
 public static class ProductionStartupGuardrails
 {
     private const string DefaultApiAuthKey = "milk-admin-secret-key-change-me";
-    private const string DefaultJwtSecret = "milk-api-default-jwt-secret-change-in-production-32chars!";
     private const string DefaultApisixAdminKey = "edd1c9f034335f136f87ad84b625c88b";
 
     public static void ValidateForApi(IConfiguration configuration, IHostEnvironment environment)
@@ -18,14 +17,6 @@ public static class ProductionStartupGuardrails
 
         ValidateCommon(environment, configuration);
 
-        var jwtSecret = configuration["JWT_SECRET"]
-            ?? Environment.GetEnvironmentVariable("JWT_SECRET")
-            ?? configuration["Jwt:Secret"];
-        if (string.IsNullOrWhiteSpace(jwtSecret) || jwtSecret == DefaultJwtSecret)
-        {
-            throw new InvalidOperationException("Production guardrail: JWT secret must be explicitly configured and must not use default placeholder.");
-        }
-
         var apiAuthKey = configuration["API_AUTH_KEY"]
             ?? Environment.GetEnvironmentVariable("API_AUTH_KEY");
         if (string.IsNullOrWhiteSpace(apiAuthKey) || apiAuthKey == DefaultApiAuthKey)
@@ -33,11 +24,22 @@ public static class ProductionStartupGuardrails
             throw new InvalidOperationException("Production guardrail: API_AUTH_KEY must be explicitly configured and must not use default placeholder.");
         }
 
-        var allowedOrigins = configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+        var allowedOrigins = AllowedOrigins(configuration);
         if (allowedOrigins.Any(IsLocalOrigin))
         {
             throw new InvalidOperationException("Production guardrail: CORS allowed origins must not include localhost/127.0.0.1 entries.");
         }
+
+    }
+
+    public static string[] AllowedOrigins(IConfiguration configuration)
+    {
+        if (configuration["Management:Origin"] is not string origin)
+            return configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [];
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var uri) || uri.Scheme != "https" ||
+            origin != uri.GetLeftPart(UriPartial.Authority) || uri.UserInfo.Length != 0)
+            throw new InvalidOperationException("Management:Origin must be an HTTPS origin without a path.");
+        return [origin];
     }
 
     public static void ValidateForWorker(IConfiguration configuration, IHostEnvironment environment)
@@ -52,13 +54,18 @@ public static class ProductionStartupGuardrails
 
     private static void ValidateCommon(IHostEnvironment environment, IConfiguration configuration)
     {
-        var isTestMode = (configuration["USE_TEST_MODE"] ?? Environment.GetEnvironmentVariable("USE_TEST_MODE")) == "true";
-        var useDemoAuth = (configuration["USE_DEMO_AUTH"] ?? Environment.GetEnvironmentVariable("USE_DEMO_AUTH")) == "true";
+        var isTestMode = configuration.GetValue<bool>("USE_TEST_MODE") || configuration.GetValue<bool>("Auth:UseTestMode");
+        var useDemoAuth = configuration.GetValue<bool>("USE_DEMO_AUTH") || configuration.GetValue<bool>("Auth:UseDemoAuth");
 
         if (isTestMode || useDemoAuth)
         {
             throw new InvalidOperationException($"Production guardrail: USE_TEST_MODE and USE_DEMO_AUTH must both be disabled. (Current Env: {environment.EnvironmentName})");
         }
+        if (configuration.GetValue<bool>("Database:UseInMemory"))
+            throw new InvalidOperationException("Production guardrail: Database:UseInMemory must be disabled.");
+        if (!Uri.TryCreate(configuration["APISIX_ADMIN_URL"], UriKind.Absolute, out var adminUrl) ||
+            adminUrl.Scheme != Uri.UriSchemeHttps)
+            throw new InvalidOperationException("Production guardrail: APISIX_ADMIN_URL must be an absolute HTTPS URL.");
 
         var connectionString = configuration.GetConnectionString("DefaultConnection")
             ?? Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
@@ -69,6 +76,9 @@ public static class ProductionStartupGuardrails
             throw new InvalidOperationException("Production guardrail: DefaultConnection connection string must be configured.");
         }
 
+        var db = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
+        if (db.SslMode is not (Npgsql.SslMode.VerifyFull or Npgsql.SslMode.VerifyCA or Npgsql.SslMode.Require))
+            throw new InvalidOperationException("Production guardrail: PostgreSQL must require TLS.");
         if (ContainsInsensitive(connectionString, "Host=localhost") ||
             ContainsInsensitive(connectionString, "Host=127.0.0.1") ||
             ContainsInsensitive(connectionString, "Username=milk_user") ||

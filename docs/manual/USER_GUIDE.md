@@ -1,8 +1,7 @@
 # 📖 Milk API Manager — 功能操作手冊 v3.0
 
 > **Blazor Server + MudBlazor 8 + Apache APISIX 3.11** — 企業級 API 全生命週期管理與安全治理平台完整操作指南  
-> UI 風格：Dark Trading Terminal Theme | 管理介面：`http://localhost:5000` | API 端點：`http://localhost:5001`  
-> 最後更新：2026-03-31
+> 本機 Demo：管理介面 `http://localhost:5000`，API `http://localhost:5001`。正式環境請使用維運團隊提供的 HTTPS 管理網址。
 
 ---
 
@@ -67,9 +66,9 @@
 | **資料平面 (Data Plane)** | Apache APISIX 3.11 + Custom Lua Plugins | 高效能 API Gateway |
 | **資料層** | PostgreSQL 17 + Entity Framework Core | 持久化儲存 |
 | **可觀測層** | Prometheus + Grafana + Jaeger + ELK 9.2.3 | 全方位監控 |
-| **身份驗證** | LDAP/AD + JWT + API Key | 企業 SSO 整合 |
+| **身分驗證** | 企業 OIDC / 機器 API Key | 正式 UI 代表登入者呼叫管理 API |
 
-### 系統元件與端口
+### 本機 Demo 的系統元件與連接埠
 
 | 服務 | Image | 端口 | 用途 |
 |------|-------|------|------|
@@ -100,7 +99,7 @@
 | Node.js | 18+ | E2E 測試 (Playwright) |
 | Git | 最新版 | 版本控制 |
 
-### 方式一：Docker Compose 全容器化啟動 (推薦)
+### 方式一：本機 Demo（正式部署請看[維運手冊](OPERATIONS_GUIDE.md)）
 
 ```powershell
 # 一鍵啟動所有服務
@@ -149,15 +148,15 @@ dotnet run --urls "http://localhost:5000"
 
 ## 3. 認證與權限管理 (RBAC)
 
-系統採用 **JWT + API Key** 雙重認證機制，並整合 LDAP/Active Directory。
+正式環境的人員與自動化使用**不同憑證**，不需要同時提供兩種。人員登入後，路由稽核以 IdP 核發的使用者識別碼 `sub` 記錄，不一定是顯示名稱。
 
 ### 3.1 認證方式
 
 | 方式 | 用途 | 說明 |
 |------|------|------|
-| **JWT Token** | Web UI / API 呼叫 | 透過 `/api/auth/login` 登入取得，Token 內包含角色聲明 |
-| **API Key** | 機器對機器 (M2M) | 透過 HTTP Header `X-API-KEY` 傳遞，適合 SDK / 自動化腳本 |
-| **LDAP/AD** | 企業 SSO | 連接 Active Directory，將 AD Group 映射為系統角色 |
+| **企業 OIDC** | 正式 UI / 使用者 API 呼叫 | UI 導向企業登入；API 接受目標為管理 API 的委派 access token，不接受 ID token |
+| **API Key** | 受控內網的自動化 | `X-API-KEY` 具管理權，不能放在瀏覽器；也不能拿來驗證 Viewer 的權限 |
+| **本機登入 API** | 非正式環境 | Demo 可用 `/api/auth/login` 取得示範 JWT；正式環境此端點回傳 404 |
 
 ### 3.2 角色與權限矩陣
 
@@ -167,16 +166,13 @@ dotnet run --urls "http://localhost:5000"
 |------|----------|------------|
 | **Admin** | 最高 | 所有操作（含 API Key 管理、黑名單 CRUD、帳號管理、Reconcile） |
 | **Operator** | 中等 | 路由/服務/Upstream CRUD、PII 規則管理、白名單管理、Mock 設定 |
-| **Viewer** | 唯讀 | 查看所有頁面數據，但不可建立、修改或刪除 |
+| **Viewer** | 唯讀 | 可讀路由、不可修改；部分查詢（例如稽核日誌）也需要較高權限 |
 
 ### 3.3 登入方式
 
-**Web UI 登入：**
-```
-http://localhost:5000 → 系統自動導向認證
-```
+**正式 UI：** 用瀏覽器開啟管理網址，完成企業登入後進入後台。未對應管理群組的帳號不能使用管理功能。Viewer 在路由頁可查看資料，但新增、編輯與刪除按鈕不可用。工作階段到期後，重新載入頁面並登入，不要改用共用金鑰。
 
-**API 登入 (取得 JWT Token)：**
+**本機 Demo：** `http://localhost:5000` 不要求企業登入。下列登入與金鑰範例僅適用 Demo：
 ```bash
 curl -X POST http://localhost:5001/api/auth/login \
   -H "Content-Type: application/json" \
@@ -205,7 +201,9 @@ curl http://localhost:5001/api/route \
 | `operator` | `operator` | Operator, Viewer | 操作管理 |
 | `viewer` | `viewer` | Viewer | 唯讀瀏覽 |
 
-### 3.5 LDAP 群組映射
+### 3.5 群組映射
+
+正式 OIDC 依部署者指定的群組 claim 與三個群組值映射，不依下表的名稱。若能在 IdP 登入卻無法進入管理站，請提供發生時間及所需角色給維運人員；不要提供 token。下表是非正式環境 LDAP 模式的對照範例。
 
 | AD Group | 系統角色 |
 |----------|----------|
@@ -862,8 +860,8 @@ curl -X POST http://localhost:5001/api/canaryrelease/1/promote \
 
 | 端點 | 說明 |
 |------|------|
-| `POST /api/auth/login` | 登入取得 JWT Token (有 Rate Limiting) |
-| `GET /health` | 系統健康檢查 |
+| `POST /api/auth/login` | 非正式環境登入取得 JWT；Production 不提供 |
+| `GET /health/live` | Backend 存活探針（UI 的探針另為 `/health`） |
 | `GET /health/ready` | Readiness 探針 |
 | `GET /metrics/slo` | SLO 指標 (Prometheus 格式) |
 
@@ -999,7 +997,7 @@ client.create_consumer(username="new-partner", plugins={...})
 ### 監控與認證
 | 資源 | 方法 | 說明 |
 |------|------|------|
-| `/api/auth/login` | POST | 登入 (AllowAnonymous) |
+| `/api/auth/login` | POST | 僅非正式環境提供本機登入 |
 | `/api/auth/me` | GET | 取得當前使用者資訊 |
 | `/api/analytics/requests` | GET | 請求數指標 |
 | `/api/analytics/latency` | GET | P95 延遲指標 |
@@ -1030,7 +1028,7 @@ client.create_consumer(username="new-partner", plugins={...})
 | `ES_SECURITY_ENABLED` | `false` | Elasticsearch 安全模式 |
 | `BackendApiUrl` | `http://milk-backend:8080` | Blazor → Backend 內部通訊 |
 
-> ⚠️ **安全提醒：** 正式環境務必透過 `.env` 檔案覆蓋所有預設值，切勿使用預設密碼上線。
+> 此表為開發／Demo 參考。正式環境不使用 Demo JWT 密鑰簽發人員權杖。正式 Compose 的必要變數與驗收程序請見[維運手冊](OPERATIONS_GUIDE.md)。
 
 ---
 

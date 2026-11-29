@@ -96,7 +96,7 @@ builder.Services.AddSwaggerGen(c =>
 // CORS — allow Blazor admin UI dynamically
 builder.Services.AddCors(options =>
 {
-    var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? Array.Empty<string>();
+    var allowedOrigins = ProductionStartupGuardrails.AllowedOrigins(builder.Configuration);
     
     options.AddDefaultPolicy(policy =>
     {
@@ -164,6 +164,15 @@ var useInMemoryDatabase = DatabaseProviderConfiguration.ShouldUseInMemoryDatabas
     isTestMode);
 
 ProductionStartupGuardrails.ValidateForApi(builder.Configuration, builder.Environment);
+EnterpriseIdentity? enterprise = null;
+if (builder.Environment.IsProduction())
+{
+    enterprise = new EnterpriseIdentity(builder.Configuration);
+    enterprise.ValidateMapping();
+    enterprise.Authority();
+    enterprise.Required("Audience");
+    enterprise.Required("ApiScope");
+}
 
 // JWT Bearer Authentication (reads from IOptions<JwtOptions> at startup)
 var jwtOpts = new JwtOptions();
@@ -171,11 +180,6 @@ builder.Configuration.GetSection(JwtOptions.SectionName).Bind(jwtOpts);
 var envJwtSecret = Environment.GetEnvironmentVariable("JWT_SECRET");
 if (!string.IsNullOrEmpty(envJwtSecret)) jwtOpts.Secret = envJwtSecret;
 
-var jwtSecret = !string.IsNullOrEmpty(jwtOpts.Secret)
-    ? jwtOpts.Secret
-    : (isTestMode || useDemoAuth
-        ? "milk-api-default-jwt-secret-change-in-production-32chars!"
-        : throw new InvalidOperationException("JWT secret must be configured via JWT_SECRET or Jwt:Secret in non-test environments."));
 var jwtIssuer = jwtOpts.Issuer;
 var jwtAudience = jwtOpts.Audience;
 
@@ -186,6 +190,30 @@ builder.Services.AddAuthentication(options =>
 })
 .AddJwtBearer(options =>
 {
+    if (enterprise != null)
+    {
+        options.Authority = enterprise.Authority();
+        options.Audience = enterprise.Required("Audience");
+        options.MapInboundClaims = false;
+        options.TokenValidationParameters.NameClaimType = "sub";
+        options.TokenValidationParameters.RoleClaimType = EnterpriseIdentity.RoleClaim;
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = context =>
+            {
+                var scopes = context.Principal?.FindAll(builder.Configuration["Oidc:ScopeClaim"] ?? "scope")
+                    .SelectMany(c => c.Value.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+                if (scopes?.Contains(enterprise.Required("ApiScope"), StringComparer.Ordinal) != true ||
+                    !enterprise.MapRoles(context.Principal))
+                    context.Fail("A delegated management scope, subject and mapped group are required.");
+                return Task.CompletedTask;
+            }
+        };
+        return;
+    }
+    var jwtSecret = !string.IsNullOrEmpty(jwtOpts.Secret) ? jwtOpts.Secret :
+        isTestMode || useDemoAuth ? "milk-api-default-jwt-secret-change-in-production-32chars!" :
+        throw new InvalidOperationException("JWT secret must be configured via JWT_SECRET or Jwt:Secret.");
     options.TokenValidationParameters = new TokenValidationParameters
     {
         ValidateIssuer = true,

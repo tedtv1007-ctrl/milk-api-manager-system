@@ -18,11 +18,13 @@ public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;
     private readonly ILogger<AuthController> _logger;
+    private readonly IHostEnvironment _environment;
 
-    public AuthController(IAuthService authService, ILogger<AuthController> logger)
+    public AuthController(IAuthService authService, ILogger<AuthController> logger, IHostEnvironment environment)
     {
         _authService = authService;
         _logger = logger;
+        _environment = environment;
     }
 
     /// <summary>
@@ -39,6 +41,8 @@ public class AuthController : ControllerBase
     [ProducesResponseType(StatusCodes.Status429TooManyRequests)]
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
     {
+        if (_environment.IsProduction())
+            return NotFound(new ApiError("OidcRequired", "Use the enterprise identity provider to sign in."));
         if (string.IsNullOrWhiteSpace(request.Username) || string.IsNullOrWhiteSpace(request.Password))
         {
             return BadRequest(new ApiError("ValidationError", "Username and password are required."));
@@ -69,7 +73,7 @@ public class AuthController : ControllerBase
     {
         var username = User.Identity?.Name ?? "Unknown";
         var roles = User.Claims
-            .Where(c => c.Type == System.Security.Claims.ClaimTypes.Role)
+            .Where(c => c.Type == System.Security.Claims.ClaimTypes.Role || c.Type == EnterpriseIdentity.RoleClaim)
             .Select(c => c.Value)
             .ToList();
 
