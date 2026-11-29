@@ -3,7 +3,7 @@
 > **版本**: 1.0  
 > **建立日期**: 2025 年  
 > **適用對象**: 系統管理員、開發人員、測試人員  
-> **架構**: .NET 8 Blazor WebAssembly + ASP.NET Core Web API + Milk API Manager System
+> **架構**: .NET 11 Blazor WebAssembly + ASP.NET Core Web API + Milk API Manager System
 
 ---
 
@@ -53,8 +53,8 @@ MilkDemo 是一個完整的前後端分離展示專案，用於**驗證和呈現
 
 | 層級 | 技術 | 版本 |
 |------|------|------|
-| 前端 | Blazor WebAssembly (Standalone) | .NET 8 |
-| 後端 API | ASP.NET Core Web API | .NET 8 |
+| 前端 | Blazor WebAssembly (Standalone) | .NET 11 |
+| 後端 API | ASP.NET Core Web API | .NET 11 |
 | 資料庫 | EF Core InMemory | 8.0 |
 | API 閘道 | Apache APISIX | 3.11 |
 | API 管理 | Milk API Manager | Custom |
@@ -100,7 +100,7 @@ demo/
 
 ### 2.1 系統需求
 
-- **.NET 8 SDK** (8.0.x 或更新版本)
+- **.NET 11 SDK** (11.0.x 或更新版本)
 - **Docker Desktop** (用於容器化部署)
 - **Node.js 18+** (用於 E2E 測試)
 - **瀏覽器**: Chrome / Edge / Firefox（支援 WebAssembly）
@@ -679,9 +679,9 @@ Response: {
 
 ### 14.1 Demo API Dockerfile
 
-- 基於 `mcr.microsoft.com/dotnet/sdk:8.0-alpine` 建置
-- 使用 `mcr.microsoft.com/dotnet/aspnet:8.0-alpine` 運行
-- 運行使用者：非 root (appuser:1654)
+- 基於 `mcr.microsoft.com/dotnet/sdk:11.0-alpine` 建置
+- 使用 `mcr.microsoft.com/dotnet/aspnet:11.0-alpine` 運行
+- 運行使用者：非 root (內建 app 使用者, UID 1654)
 - 健康檢查：每 15 秒檢查 `/health`
 
 ### 14.2 Demo WebApp Dockerfile
@@ -735,7 +735,7 @@ milk-demo-webapp:  # Blazor UI  (5002 → 80)
 
 #### Q: Docker 建置失敗
 - 確認 Docker Desktop 已啟動
-- 確認 .NET 8 SDK 在 Docker 中可用
+- 確認 .NET 11 SDK 在 Docker 中可用
 - 檢查 `demo/` 目錄下所有 csproj 路徑是否正確
 
 ### 15.2 日誌查看

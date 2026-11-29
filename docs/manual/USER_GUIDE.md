@@ -62,7 +62,7 @@
 
 | 層級 | 技術 | 說明 |
 |------|------|------|
-| **控制平面 (Control Plane)** | .NET 8 + Blazor Server + MudBlazor 8 | 管理 UI + RESTful API (30 個 Controller) |
+| **控制平面 (Control Plane)** | .NET 11 + Blazor Server + MudBlazor 8 | 管理 UI + RESTful API (30 個 Controller) |
 | **資料平面 (Data Plane)** | Apache APISIX 3.11 + Custom Lua Plugins | 高效能 API Gateway |
 | **資料層** | PostgreSQL 17 + Entity Framework Core | 持久化儲存 |
 | **可觀測層** | Prometheus + Grafana + Jaeger + ELK 9.2.3 | 全方位監控 |

@@ -10,7 +10,7 @@ flowchart TD
     %% Management Plane Logic
     UI --> API["MilkApiManager API"]
     
-    subgraph "Control Plane (.NET 8)"
+    subgraph "Control Plane (.NET 11)"
         API --> Controllers
         API --> Workers["Background Workers (Auto-Defense, Route Sync)"]
         Controllers --> Services

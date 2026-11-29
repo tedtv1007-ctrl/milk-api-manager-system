@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:8.0-alpine AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0-alpine AS build
 WORKDIR /src
 COPY ["MilkDemo.WebApp/MilkDemo.WebApp.csproj", "MilkDemo.WebApp/"]
 COPY ["MilkDemo.Shared/MilkDemo.Shared.csproj", "MilkDemo.Shared/"]

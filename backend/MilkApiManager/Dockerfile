@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:8.0-alpine AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0-alpine AS build
 WORKDIR /src
 COPY ["MilkApiManager/MilkApiManager.csproj", "MilkApiManager/"]
 COPY ["MilkShared/MilkShared.csproj", "MilkShared/"]
@@ -7,7 +7,7 @@ COPY . .
 WORKDIR "/src/MilkApiManager"
 RUN dotnet publish "MilkApiManager.csproj" -c Release -o /app/publish
 
-FROM mcr.microsoft.com/dotnet/aspnet:8.0-alpine
+FROM mcr.microsoft.com/dotnet/aspnet:11.0-alpine
 RUN apk add --no-cache curl
 WORKDIR /app
 COPY --from=build /app/publish .

@@ -48,7 +48,7 @@ Milk API Manager 是一套基於 **Apache APISIX** 打造的現代化 API 管理
 |------|------|
 | **背景** | Deep Navy (#0d1117) + Surface (#161b22) |
 | **側邊欄** | 分類區段 (GATEWAY / API / DEVELOPER / OPERATIONS)，彩色圖標 |
-| **頂部列** | 即時時間戳 + .NET 8 技術徽章 + GitHub 連結 |
+| **頂部列** | 即時時間戳 + .NET 11 技術徽章 + GitHub 連結 |
 | **指標卡片** | 彩色左邊框 (Blue/Green/Purple/Cyan/Yellow)、Monospace 大字體數值 |
 | **表格** | 深色表頭、hover 高亮、zero-elevation 無陰影 |
 | **Dialog** | 深色背景 + 細邊框，一致的 Outlined 輸入框 |
@@ -60,7 +60,7 @@ Milk API Manager 是一套基於 **Apache APISIX** 打造的現代化 API 管理
 
 ```mermaid
 flowchart TB
-    subgraph "Control Plane (.NET 8 Blazor)"
+    subgraph "Control Plane (.NET 11 Blazor)"
         UI["Admin UI<br/>20 Pages · MudBlazor 8<br/>Dark Terminal Theme"]
         API["Management API<br/>RESTful Controllers"]
         Worker["Auto-Defense Worker"]
@@ -232,6 +232,9 @@ cd backend
 dotnet test MilkApiManager.Tests/MilkApiManager.Tests.csproj
 ```
 
+> 需要 **.NET 11 SDK**（版本由根目錄 `global.json` 固定為 `11.0.100`，`rollForward: latestFeature`）。所有專案目標框架為 `net11.0`，Docker 映像使用 `mcr.microsoft.com/dotnet/{sdk,aspnet}:11.0-alpine`。
+> 版本升級時可參考 `.agents/skills/migrate-dotnet*-to-dotnet*` 官方遷移技能（來源：[dotnet/skills](https://github.com/dotnet/skills)）。
+
 ### E2E Tests (Playwright)
 共 **7 個端對端測試檔案**，涵蓋 API 驗證、UI 頁面、Gateway CRUD：
 
@@ -265,7 +268,7 @@ npx playwright test
 | Layer | Technology |
 |-------|-----------|
 | **Frontend** | Blazor Server · MudBlazor 8.15 · Dark Trading Terminal CSS |
-| **Backend** | .NET 8 · ASP.NET Core · Entity Framework Core |
+| **Backend** | .NET 11 · ASP.NET Core · Entity Framework Core |
 | **Gateway** | Apache APISIX 3.11 · Custom Lua Plugins |
 | **Database** | PostgreSQL 17 |
 | **Observability** | Prometheus · Grafana · Jaeger · ELK 9.2.3 |

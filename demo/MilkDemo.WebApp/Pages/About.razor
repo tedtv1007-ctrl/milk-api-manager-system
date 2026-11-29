@@ -10,7 +10,7 @@
         <p>
             <strong>Milk Demo</strong> is a showcase project designed to demonstrate the capabilities of the
             <strong>Milk API Manager System</strong> — an enterprise-grade API management platform built on
-            .NET 8 and Apache APISIX.
+            .NET 11 and Apache APISIX.
         </p>
         <br/>
         <p>
@@ -18,7 +18,7 @@
         </p>
         <ul style="padding-left:24px;margin-top:8px">
             <li><strong>Frontend:</strong> Blazor WebAssembly (standalone SPA)</li>
-            <li><strong>Backend:</strong> .NET 8 Web API with InMemory database</li>
+            <li><strong>Backend:</strong> .NET 11 Web API with InMemory database</li>
             <li><strong>Gateway:</strong> Apache APISIX managed by Milk API Manager</li>
         </ul>
     </div>
@@ -52,7 +52,7 @@
 ├──────────────────────────┼──────────────────────────────┤
 │                    Backend Layer                          │
 │  ┌───────────────────────────────────────────────────┐  │
-│  │  MilkDemo.Api (.NET 8 Web API)                    │  │
+│  │  MilkDemo.Api (.NET 11 Web API)                   │  │
 │  │  - Product CRUD API                               │  │
 │  │  - Order management API                           │  │
 │  │  - JWT authentication                             │  │
@@ -60,7 +60,7 @@
 │  └───────────────────────────────────────────────────┘  │
 │                                                          │
 │  ┌───────────────────────────────────────────────────┐  │
-│  │  Milk API Manager (.NET 8)                        │  │
+│  │  Milk API Manager (.NET 11)                       │  │
 │  │  - Route/Service/Upstream management              │  │
 │  │  - Security governance                            │  │
 │  │  - Audit logging                                  │  │
@@ -93,11 +93,11 @@
     <table class="data-table">
         <thead><tr><th>Component</th><th>Technology</th></tr></thead>
         <tbody>
-            <tr><td>Frontend</td><td style="font-family:var(--font-mono)">Blazor WebAssembly (.NET 8)</td></tr>
-            <tr><td>Backend API</td><td style="font-family:var(--font-mono)">ASP.NET Core Web API (.NET 8)</td></tr>
+            <tr><td>Frontend</td><td style="font-family:var(--font-mono)">Blazor WebAssembly (.NET 11)</td></tr>
+            <tr><td>Backend API</td><td style="font-family:var(--font-mono)">ASP.NET Core Web API (.NET 11)</td></tr>
             <tr><td>Database</td><td style="font-family:var(--font-mono)">EF Core InMemory (demo) / PostgreSQL 17</td></tr>
             <tr><td>API Gateway</td><td style="font-family:var(--font-mono)">Apache APISIX 3.11</td></tr>
-            <tr><td>API Manager</td><td style="font-family:var(--font-mono)">Milk API Manager (.NET 8)</td></tr>
+            <tr><td>API Manager</td><td style="font-family:var(--font-mono)">Milk API Manager (.NET 11)</td></tr>
             <tr><td>Auth</td><td style="font-family:var(--font-mono)">JWT Bearer + API Key</td></tr>
             <tr><td>Testing</td><td style="font-family:var(--font-mono)">xUnit + FluentAssertions + Playwright</td></tr>
             <tr><td>Monitoring</td><td style="font-family:var(--font-mono)">Prometheus + Grafana + ELK 9.2.3</td></tr>

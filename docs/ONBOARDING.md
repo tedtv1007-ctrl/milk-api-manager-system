@@ -8,9 +8,9 @@
 
 *   **專案名稱**: MilkApiManager
 *   **版本**: 1.0.0
-*   **主要語言**: C# (.NET 8), TypeScript, Lua, Python, PowerShell
+*   **主要語言**: C# (.NET 11), TypeScript, Lua, Python, PowerShell
 *   **核心框架**: 
-    *   **Backend**: ASP.NET Core 8, Entity Framework Core
+    *   **Backend**: ASP.NET Core 11, Entity Framework Core
     *   **Gateway**: Apache APISIX 3.11 (Lua Plugins)
     *   **Frontend**: Blazor Server + MudBlazor 8
     *   **Observability**: Prometheus, Grafana, ELK Stack

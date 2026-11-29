@@ -1,7 +1,7 @@
 # System Architecture
 
 ## Overview
-Milk API Manager System is an enterprise-grade API management solution built on .NET 8, acting as the control plane for Apache APISIX. It features API Key authentication, audit logging, auto-defense, and deep integration with enterprise identity (LDAP).
+Milk API Manager System is an enterprise-grade API management solution built on .NET 11, acting as the control plane for Apache APISIX. It features API Key authentication, audit logging, auto-defense, and deep integration with enterprise identity (LDAP).
 
 ## Architecture Diagram
 
@@ -12,7 +12,7 @@ graph TD
     SDK[C# / Python SDK] -->|X-API-KEY| Backend
     
     subgraph "Control Plane"
-        Blazor -->|Internal API| Backend[.NET 8 Backend API]
+        Blazor -->|Internal API| Backend[.NET 11 Backend API]
         Backend -->|Admin API| APISIX
         Backend -->|SQL| DB[(PostgreSQL 17)]
         Backend -->|LDAP| AD[Active Directory]
@@ -40,7 +40,7 @@ graph TD
 
 ## Core Components
 
-### 1. Backend API (.NET 8)
+### 1. Backend API (.NET 11)
 -   **Role**: Central control plane.
 -   **Database**: PostgreSQL 17 (Entity Framework Core, Code-First Migrations).
 -   **Auth**: API Key middleware (`X-API-KEY` header) for all `/api/*` endpoints.
