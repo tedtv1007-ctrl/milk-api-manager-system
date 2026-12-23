@@ -136,7 +136,6 @@
     private async Task RefreshData()
     {
         _loading = true;
-        StateHasChanged();
         
         var start = _dateRange.Start ?? DateTime.Now.AddDays(-1);
         var end = _dateRange.End ?? DateTime.Now;
@@ -155,7 +154,6 @@
             _xAxisLabels = requests[0].Data.Select(d => d.Timestamp.ToString("HH:mm")).ToArray();
 
         _loading = false;
-        StateHasChanged();
     }
 
     private async Task<IEnumerable<string>> SearchRoutes(string value, CancellationToken token)

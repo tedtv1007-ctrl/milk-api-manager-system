@@ -38,4 +38,4 @@ Identify "fail-open" or weak security patterns:
 ## Best Practices for Milk API Manager
 *   Check APISIX plugin configurations for permissive rules.
 *   Verify `.env.example` doesn't contain real secrets.
-*   Ensure the .NET 8 backend has all recommended security headers.
+*   Ensure the .NET 11 backend has all recommended security headers.

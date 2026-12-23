@@ -12,7 +12,7 @@
     <MudGrid>
         <MudItem xs="12" sm="6" md="4">
             <MudSelect T="string" Label="選擇消費者" @bind-Value="_selectedConsumer" Clearable="true">
-                <MudSelectItem Value="@((string)null)">[全部消費者]</MudSelectItem>
+                <MudSelectItem Value="@((string?)null)">[全部消費者]</MudSelectItem>
                 @foreach (var consumer in _consumers)
                 {
                     <MudSelectItem Value="@consumer.Username">@consumer.Username</MudSelectItem>
@@ -75,7 +75,14 @@
 
         var bytes = Encoding.UTF8.GetBytes(csv.ToString());
         var base64 = Convert.ToBase64String(bytes);
-        await JSRuntime.InvokeVoidAsync("downloadFile", "consumer_stats.csv", "text/csv", base64);
-        Snackbar.Add("CSV 已匯出", Severity.Success);
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("downloadFile", "consumer_stats.csv", "text/csv", base64);
+            Snackbar.Add("CSV 已匯出", Severity.Success);
+        }
+        catch (JSException ex)
+        {
+            Snackbar.Add($"CSV 匯出失敗：{ex.Message}", Severity.Error);
+        }
     }
 }

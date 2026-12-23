@@ -88,7 +88,7 @@ public class EnterpriseAccessTests
                 new Claim("groups", group), new Claim("scope", scope)], expires: DateTime.UtcNow.AddMinutes(2),
                 signingCredentials: new SigningCredentials(key, SecurityAlgorithms.RsaSha256));
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", new JwtSecurityTokenHandler().WriteToken(token));
-            return (await client.PutAsJsonAsync("/api/Route/fixture", new { id = "fixture", uri = "/fixture" })).StatusCode;
+            return (await client.PutAsJsonAsync("/api/Route/fixture", new { id = "fixture", name = "fixture", uri = "/fixture" })).StatusCode;
         }
         Assert.Equal(HttpStatusCode.Unauthorized, await Write("owners", audience: "browser"));
         Assert.Equal(HttpStatusCode.Unauthorized, await Write("owners", scope: "unrelated"));

@@ -2,7 +2,7 @@
 > **企業級全生命週期 API 管理與安全治理平台**
 
 [![System Verification](https://github.com/tedtv1007-ctrl/milk-api-manager-system/actions/workflows/ci.yml/badge.svg)](https://github.com/tedtv1007-ctrl/milk-api-manager-system/actions)
-![Platform](https://img.shields.io/badge/Platform-Docker%20%7C%20.NET%208-blue)
+![Platform](https://img.shields.io/badge/Platform-Docker%20%7C%20.NET%2011-blue)
 ![Gateway](https://img.shields.io/badge/Gateway-Apache%20APISIX%203.11-red)
 ![UI](https://img.shields.io/badge/UI-Blazor%20%2B%20MudBlazor%208-purple)
 ![Analytics](https://img.shields.io/badge/Analytics-ELK%209.2.3-green)

@@ -129,7 +129,6 @@
     private async Task LoadStats()
     {
         _serverInfoLoading = true;
-        StateHasChanged();
 
         _stats = await ApisixService.GetDashboardStatsAsync();
 

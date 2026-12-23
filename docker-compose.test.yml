@@ -50,6 +50,7 @@ services:
       dockerfile: MilkWorker/Dockerfile
     restart: "no"
     environment:
+      - DOTNET_ENVIRONMENT=Development
       - ASPNETCORE_ENVIRONMENT=Development
       - USE_TEST_MODE=true
       - Database__UseInMemory=false

@@ -65,13 +65,15 @@ builder.Services.AddControllers(options =>
 builder.Services.AddApiVersioning(options =>
 {
     options.DefaultApiVersion = new ApiVersion(1, 0);
+#pragma warning disable AV0016 // Intentional: preserve v1.0 default for existing callers omitting api-version
     options.AssumeDefaultVersionWhenUnspecified = true;
+#pragma warning restore AV0016
     options.ReportApiVersions = true;
     options.ApiVersionReader = ApiVersionReader.Combine(
         new HeaderApiVersionReader("api-version"),
         new QueryStringApiVersionReader("api-version")
     );
-}).AddApiExplorer(options =>
+}).AddMvc().AddApiExplorer(options =>
 {
     options.GroupNameFormat = "'v'VVV";
 });

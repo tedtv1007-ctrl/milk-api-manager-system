@@ -2,6 +2,7 @@
 @using MilkAdminBlazor.Data
 @inject ApisixService ApisixService
 @inject IJSRuntime JSRuntime
+@inject ISnackbar Snackbar
 
 <MudContainer MaxWidth="MaxWidth.ExtraLarge" Class="mt-4">
     <div class="milk-page-header mb-4">
@@ -129,7 +130,15 @@
         var base64 = Convert.ToBase64String(bytes);
         
         var fileName = $"audit_report_{DateTime.Now:yyyyMMdd}.csv";
-        await JSRuntime.InvokeVoidAsync("downloadFile", fileName, "text/csv", base64);
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("downloadFile", fileName, "text/csv", base64);
+            Snackbar.Add("CSV 已匯出", Severity.Success);
+        }
+        catch (JSException ex)
+        {
+            Snackbar.Add($"CSV 匯出失敗：{ex.Message}", Severity.Error);
+        }
     }
 
     private bool FilterFunc(AuditLogEntryDto element)
