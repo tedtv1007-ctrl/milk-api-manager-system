@@ -199,6 +199,8 @@ namespace MilkApiManager.Services
             return Task.CompletedTask;
         }
 
+        public override Task<bool> UpstreamExistsAsync(string upstreamId) => Task.FromResult(_upstreams.ContainsKey(upstreamId));
+
         public override Task<JsonElement?> GetUpstreamChecksAsync(string upstreamId) =>
             Task.FromResult<JsonElement?>(FindUpstream(upstreamId).Checks is { } checks ? JsonSerializer.SerializeToElement(checks) : null);
 
