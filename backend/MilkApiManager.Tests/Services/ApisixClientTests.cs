@@ -4,6 +4,9 @@ using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using MilkApiManager.Options;
 using MilkApiManager.Services;
+using Polly;
+using Polly.CircuitBreaker;
+using Polly.Timeout;
 using Xunit;
 
 namespace MilkApiManager.Tests.Services;
@@ -20,9 +23,11 @@ public class ApisixClientTests
     {
         public List<(string Method, string Path, string Body)> Calls { get; } = new();
         public Dictionary<string, (HttpStatusCode Status, string Json)> Responses { get; } = new();
+        public Exception? Failure { get; set; }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
+            if (Failure != null) throw Failure;
             var path = request.RequestUri!.AbsolutePath.Replace("/apisix/admin/", "");
             var body = request.Content == null ? "" : await request.Content.ReadAsStringAsync(cancellationToken);
             Calls.Add((request.Method.Method, path, body));
@@ -181,6 +186,39 @@ public class ApisixClientTests
         _apisix.Responses["GET plugin_metadata"] = (HttpStatusCode.OK, json);
 
         Assert.Equal(expected, await _client.GetBlacklistAsync());
+    }
+
+    public static TheoryData<ExecutionRejectedException> ResilienceFailures => new() { new TimeoutRejectedException(), new BrokenCircuitException() };
+
+    /// <summary>The resilience handler gives up with its own exceptions, which callers do not know about.</summary>
+    [Theory]
+    [MemberData(nameof(ResilienceFailures))]
+    public async Task GatewayNotAnswering_IsReportedLikeAnyOtherGatewayFailure(ExecutionRejectedException failure)
+    {
+        _apisix.Failure = failure;
+
+        var ex = await Assert.ThrowsAsync<HttpRequestException>(() => _client.SetRoutePluginAsync("r1", "cors", new { }));
+
+        Assert.Same(failure, ex.InnerException);
+        Assert.Null(ex.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.OK, true)]
+    [InlineData(HttpStatusCode.NotFound, false)]
+    public async Task UpstreamExists_AsksTheGateway(HttpStatusCode status, bool expected)
+    {
+        _apisix.Responses["GET upstreams/u1"] = (status, "{}");
+
+        Assert.Equal(expected, await _client.UpstreamExistsAsync("u1"));
+    }
+
+    [Fact]
+    public async Task UpstreamExists_GatewayFailure_IsNotMistakenForAMissingUpstream()
+    {
+        _apisix.Responses["GET upstreams/u1"] = (HttpStatusCode.InternalServerError, "");
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => _client.UpstreamExistsAsync("u1"));
     }
 
     [Fact]

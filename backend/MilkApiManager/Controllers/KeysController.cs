@@ -202,7 +202,7 @@ namespace MilkApiManager.Controllers
             }
             catch (HttpRequestException)
             {
-                return StatusCode(502, new ApiError("GatewayError", "APISIX could not be reached or refused the change. The key is still valid; try again."));
+                return StatusCode(502, new ApiError("GatewayError", "APISIX could not be reached or refused the change. The key may still be valid; try again."));
             }
 
             key.IsActive = false;
