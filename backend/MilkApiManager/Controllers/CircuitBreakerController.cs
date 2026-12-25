@@ -16,14 +16,14 @@ namespace MilkApiManager.Controllers;
 public class CircuitBreakerController : ControllerBase
 {
     private readonly AppDbContext _db;
-    private readonly IApisixClient _apisixClient;
+    private readonly GatewayFeatureSync _gateway;
     private readonly ILogger<CircuitBreakerController> _logger;
     private readonly IAuditLogService _auditLogService;
 
-    public CircuitBreakerController(AppDbContext db, IApisixClient apisixClient, ILogger<CircuitBreakerController> logger, IAuditLogService auditLogService)
+    public CircuitBreakerController(AppDbContext db, GatewayFeatureSync gateway, ILogger<CircuitBreakerController> logger, IAuditLogService auditLogService)
     {
         _db = db;
-        _apisixClient = apisixClient;
+        _gateway = gateway;
         _logger = logger;
         _auditLogService = auditLogService;
     }
@@ -78,6 +78,7 @@ public class CircuitBreakerController : ControllerBase
             config.UpdatedAt = DateTime.UtcNow;
             config.CreatedBy = User.Identity?.Name ?? "System";
 
+            await _gateway.SyncAsync(config, wasEnabled: false);
             _db.CircuitBreakerConfigs.Add(config);
             await _db.SaveChangesAsync(cancellationToken);
 
@@ -90,6 +91,11 @@ public class CircuitBreakerController : ControllerBase
             });
 
             return CreatedAtAction(nameof(GetByRouteId), new { routeId = config.RouteId }, config);
+        }
+        catch (Exception ex) when (GatewayErrors.ToResult(ex) is { } failure)
+        {
+            _logger.LogWarning(ex, "The gateway change was not applied");
+            return failure;
         }
         catch (Exception ex)
         {
@@ -108,6 +114,7 @@ public class CircuitBreakerController : ControllerBase
             if (existing == null)
                 return NotFound(new ApiError("NotFound", $"Circuit breaker config for route '{routeId}' not found."));
 
+            var wasEnabled = existing.IsEnabled;
             existing.BreakResponseCode = update.BreakResponseCode;
             existing.BreakResponseBody = update.BreakResponseBody;
             existing.MaxBreakerSec = update.MaxBreakerSec;
@@ -118,6 +125,7 @@ public class CircuitBreakerController : ControllerBase
             existing.IsEnabled = update.IsEnabled;
             existing.UpdatedAt = DateTime.UtcNow;
 
+            await _gateway.SyncAsync(existing, wasEnabled);
             await _db.SaveChangesAsync(cancellationToken);
 
             await _auditLogService.LogAsync(new AuditLogEntry
@@ -129,6 +137,11 @@ public class CircuitBreakerController : ControllerBase
             });
 
             return Ok(existing);
+        }
+        catch (Exception ex) when (GatewayErrors.ToResult(ex) is { } failure)
+        {
+            _logger.LogWarning(ex, "The gateway change was not applied");
+            return failure;
         }
         catch (Exception ex)
         {
@@ -147,6 +160,7 @@ public class CircuitBreakerController : ControllerBase
             if (existing == null)
                 return NotFound(new ApiError("NotFound", $"Circuit breaker config for route '{routeId}' not found."));
 
+            await _gateway.RemoveAsync(existing);
             _db.CircuitBreakerConfigs.Remove(existing);
             await _db.SaveChangesAsync(cancellationToken);
 
@@ -159,6 +173,11 @@ public class CircuitBreakerController : ControllerBase
             });
 
             return NoContent();
+        }
+        catch (Exception ex) when (GatewayErrors.ToResult(ex) is { } failure)
+        {
+            _logger.LogWarning(ex, "The gateway change was not applied");
+            return failure;
         }
         catch (Exception ex)
         {

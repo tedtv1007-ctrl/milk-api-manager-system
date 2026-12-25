@@ -16,12 +16,14 @@ namespace MilkApiManager.Controllers;
 public class CanaryReleaseController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly GatewayFeatureSync _gateway;
     private readonly ILogger<CanaryReleaseController> _logger;
     private readonly IAuditLogService _auditLogService;
 
-    public CanaryReleaseController(AppDbContext db, ILogger<CanaryReleaseController> logger, IAuditLogService auditLogService)
+    public CanaryReleaseController(AppDbContext db, GatewayFeatureSync gateway, ILogger<CanaryReleaseController> logger, IAuditLogService auditLogService)
     {
         _db = db;
+        _gateway = gateway;
         _logger = logger;
         _auditLogService = auditLogService;
     }
@@ -76,6 +78,7 @@ public class CanaryReleaseController : ControllerBase
             release.UpdatedAt = DateTime.UtcNow;
             release.CreatedBy = User.Identity?.Name ?? "System";
 
+            await _gateway.SyncAsync(release, wasActive: false);
             _db.CanaryReleases.Add(release);
             await _db.SaveChangesAsync(cancellationToken);
 
@@ -89,6 +92,11 @@ public class CanaryReleaseController : ControllerBase
 
             return CreatedAtAction(nameof(GetById), new { id = release.Id }, release);
         }
+        catch (Exception ex) when (GatewayErrors.ToResult(ex) is { } failure)
+        {
+            _logger.LogWarning(ex, "The gateway change was not applied");
+            return failure;
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error creating canary release for route {RouteId}", release.RouteId);
@@ -100,17 +108,24 @@ public class CanaryReleaseController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.OperatorOrAbove)]
     public async Task<IActionResult> Update(int id, [FromBody] CanaryRelease update, CancellationToken cancellationToken)
     {
+        if (update.StableWeight + update.CanaryWeight != 100)
+            return BadRequest(new ApiError("ValidationError", "StableWeight + CanaryWeight must equal 100."));
+
         try
         {
             var existing = await _db.CanaryReleases.FindAsync(new object[] { id }, cancellationToken);
             if (existing == null)
                 return NotFound(new ApiError("NotFound", $"Canary release with ID {id} not found."));
 
+            if (existing.Status != "active")
+                return Conflict(new ApiError("Conflict", $"Canary release {id} is {existing.Status}; only an active release can be updated."));
+
             existing.StableWeight = update.StableWeight;
             existing.CanaryWeight = update.CanaryWeight;
             existing.MatchRulesJson = update.MatchRulesJson;
             existing.UpdatedAt = DateTime.UtcNow;
 
+            await _gateway.SyncAsync(existing, wasActive: true);
             await _db.SaveChangesAsync(cancellationToken);
 
             await _auditLogService.LogAsync(new AuditLogEntry
@@ -122,6 +137,11 @@ public class CanaryReleaseController : ControllerBase
             });
 
             return Ok(existing);
+        }
+        catch (Exception ex) when (GatewayErrors.ToResult(ex) is { } failure)
+        {
+            _logger.LogWarning(ex, "The gateway change was not applied");
+            return failure;
         }
         catch (Exception ex)
         {
@@ -140,11 +160,18 @@ public class CanaryReleaseController : ControllerBase
             if (existing == null)
                 return NotFound(new ApiError("NotFound", $"Canary release with ID {id} not found."));
 
+            // A promoted release can still be undone, unless a newer release now controls the route.
+            var canRollBack = existing.Status == "active" || (existing.Status == "completed" &&
+                !await _db.CanaryReleases.AnyAsync(c => c.RouteId == existing.RouteId && c.Id > id, cancellationToken));
+            if (!canRollBack)
+                return Conflict(new ApiError("Conflict", $"Canary release {id} is {existing.Status} and can no longer be rolled back."));
+
             existing.Status = "rolled_back";
             existing.StableWeight = 100;
             existing.CanaryWeight = 0;
             existing.UpdatedAt = DateTime.UtcNow;
 
+            await _gateway.FinishCanaryAsync(existing, existing.StableUpstreamId);
             await _db.SaveChangesAsync(cancellationToken);
 
             await _auditLogService.LogAsync(new AuditLogEntry
@@ -156,6 +183,11 @@ public class CanaryReleaseController : ControllerBase
             });
 
             return Ok(existing);
+        }
+        catch (Exception ex) when (GatewayErrors.ToResult(ex) is { } failure)
+        {
+            _logger.LogWarning(ex, "The gateway change was not applied");
+            return failure;
         }
         catch (Exception ex)
         {
@@ -174,11 +206,15 @@ public class CanaryReleaseController : ControllerBase
             if (existing == null)
                 return NotFound(new ApiError("NotFound", $"Canary release with ID {id} not found."));
 
+            if (existing.Status != "active")
+                return Conflict(new ApiError("Conflict", $"Canary release {id} is {existing.Status}; only an active release can be promoted."));
+
             existing.Status = "completed";
             existing.StableWeight = 0;
             existing.CanaryWeight = 100;
             existing.UpdatedAt = DateTime.UtcNow;
 
+            await _gateway.FinishCanaryAsync(existing, existing.CanaryUpstreamId);
             await _db.SaveChangesAsync(cancellationToken);
 
             await _auditLogService.LogAsync(new AuditLogEntry
@@ -190,6 +226,11 @@ public class CanaryReleaseController : ControllerBase
             });
 
             return Ok(existing);
+        }
+        catch (Exception ex) when (GatewayErrors.ToResult(ex) is { } failure)
+        {
+            _logger.LogWarning(ex, "The gateway change was not applied");
+            return failure;
         }
         catch (Exception ex)
         {
@@ -208,6 +249,9 @@ public class CanaryReleaseController : ControllerBase
             if (existing == null)
                 return NotFound(new ApiError("NotFound", $"Canary release with ID {id} not found."));
 
+            if (existing.Status == "active")
+                await _gateway.RemoveAsync(existing);
+
             _db.CanaryReleases.Remove(existing);
             await _db.SaveChangesAsync(cancellationToken);
 
@@ -220,6 +264,11 @@ public class CanaryReleaseController : ControllerBase
             });
 
             return NoContent();
+        }
+        catch (Exception ex) when (GatewayErrors.ToResult(ex) is { } failure)
+        {
+            _logger.LogWarning(ex, "The gateway change was not applied");
+            return failure;
         }
         catch (Exception ex)
         {

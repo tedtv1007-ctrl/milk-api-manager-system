@@ -79,7 +79,7 @@ public class WhitelistService : IWhitelistService
             }
         }
 
-        await SyncWhitelistToApisix(routeId);
+        await SyncWhitelistToApisix(routeId, ipAddress, add: true);
         return $"IP {request.IpCidr} added successfully";
     }
 
@@ -99,18 +99,27 @@ public class WhitelistService : IWhitelistService
             }
         }
 
-        await SyncWhitelistToApisix(routeId);
+        await SyncWhitelistToApisix(routeId, ipAddress, add: false);
         return $"IP {request.IpCidr} removed successfully";
     }
 
-    private async Task SyncWhitelistToApisix(string routeId)
+    private async Task SyncWhitelistToApisix(string routeId, string ipCidr, bool add)
     {
-        var entries = await _db.WhitelistEntries
-            .Where(w => w.RouteId == routeId)
-            .Where(w => w.ExpiresAt == null || w.ExpiresAt > DateTime.UtcNow)
-            .ToListAsync();
+        List<string> ipList;
+        if (_config.GetValue<bool>("Whitelist:PersistToDatabase"))
+        {
+            ipList = await _db.WhitelistEntries
+                .Where(w => w.RouteId == routeId)
+                .Where(w => w.ExpiresAt == null || w.ExpiresAt > DateTime.UtcNow)
+                .Select(w => w.IpCidr).Distinct().ToListAsync();
+        }
+        else
+        {
+            // Nothing is stored here, so the gateway holds the only copy of the list.
+            ipList = (await _apisixClient.GetWhitelistForRouteAsync(routeId)).Where(ip => ip != ipCidr).ToList();
+            if (add) ipList.Add(ipCidr);
+        }
 
-        var ipList = entries.Select(e => e.IpCidr).Distinct().ToList();
         await _apisixClient.UpdateWhitelistForRouteAsync(routeId, ipList);
         _logger.LogInformation("Synced {Count} whitelist entries to APISIX for route {RouteId}", ipList.Count, routeId);
     }

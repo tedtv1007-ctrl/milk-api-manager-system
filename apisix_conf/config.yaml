@@ -30,6 +30,19 @@ plugins:
   - opentelemetry
   - traffic-blocker
   - http-logger
+  # This list REPLACES the APISIX defaults: every plugin the control plane
+  # configures (or offers in the UI) must be listed here.
+  - ip-restriction
+  - mocking
+  - proxy-rewrite
+  - response-rewrite
+  - api-breaker
+  - proxy-cache
+  - traffic-split
+  - openid-connect
+  - cors
+  - request-id
+  - fault-injection
 
 plugin_attr:
   prometheus:

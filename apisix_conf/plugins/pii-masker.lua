@@ -111,7 +111,26 @@ local function process_node(node, parts, idx, regex, replace, on_replace)
     end
 end
 
+function _M.access(conf, ctx)
+    -- A compressed body cannot be parsed and would reach the client unmasked.
+    core.request.set_header(ctx, "Accept-Encoding", "identity")
+end
+
+function _M.header_filter(conf, ctx)
+    if ngx.header.content_encoding then
+        core.log.error("response is compressed, PII cannot be masked")
+        return
+    end
+
+    -- Masking changes the length, so the upstream's Content-Length no longer applies.
+    core.response.clear_header_as_body_modified()
+end
+
 function _M.body_filter(conf, ctx)
+    if ngx.header.content_encoding then
+        return
+    end
+
     local body = core.response.hold_body_chunk(ctx)
     if not body then
         return

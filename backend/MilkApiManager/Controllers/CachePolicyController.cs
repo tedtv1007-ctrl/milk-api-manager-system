@@ -16,12 +16,14 @@ namespace MilkApiManager.Controllers;
 public class CachePolicyController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly GatewayFeatureSync _gateway;
     private readonly ILogger<CachePolicyController> _logger;
     private readonly IAuditLogService _auditLogService;
 
-    public CachePolicyController(AppDbContext db, ILogger<CachePolicyController> logger, IAuditLogService auditLogService)
+    public CachePolicyController(AppDbContext db, GatewayFeatureSync gateway, ILogger<CachePolicyController> logger, IAuditLogService auditLogService)
     {
         _db = db;
+        _gateway = gateway;
         _logger = logger;
         _auditLogService = auditLogService;
     }
@@ -79,6 +81,7 @@ public class CachePolicyController : ControllerBase
             policy.UpdatedAt = DateTime.UtcNow;
             policy.CreatedBy = User.Identity?.Name ?? "System";
 
+            await _gateway.SyncAsync(policy, wasEnabled: false);
             _db.CachePolicies.Add(policy);
             await _db.SaveChangesAsync(cancellationToken);
 
@@ -91,6 +94,11 @@ public class CachePolicyController : ControllerBase
             });
 
             return CreatedAtAction(nameof(GetByRouteId), new { routeId = policy.RouteId }, policy);
+        }
+        catch (Exception ex) when (GatewayErrors.ToResult(ex) is { } failure)
+        {
+            _logger.LogWarning(ex, "The gateway change was not applied");
+            return failure;
         }
         catch (Exception ex)
         {
@@ -109,6 +117,7 @@ public class CachePolicyController : ControllerBase
             if (existing == null)
                 return NotFound(new ApiError("NotFound", $"Cache policy for route '{routeId}' not found."));
 
+            var wasEnabled = existing.IsEnabled;
             existing.CacheTtlSeconds = update.CacheTtlSeconds;
             existing.CacheHttpMethods = update.CacheHttpMethods;
             existing.CacheHttpStatuses = update.CacheHttpStatuses;
@@ -118,6 +127,7 @@ public class CachePolicyController : ControllerBase
             existing.IsEnabled = update.IsEnabled;
             existing.UpdatedAt = DateTime.UtcNow;
 
+            await _gateway.SyncAsync(existing, wasEnabled);
             await _db.SaveChangesAsync(cancellationToken);
 
             await _auditLogService.LogAsync(new AuditLogEntry
@@ -129,6 +139,11 @@ public class CachePolicyController : ControllerBase
             });
 
             return Ok(existing);
+        }
+        catch (Exception ex) when (GatewayErrors.ToResult(ex) is { } failure)
+        {
+            _logger.LogWarning(ex, "The gateway change was not applied");
+            return failure;
         }
         catch (Exception ex)
         {
@@ -147,6 +162,7 @@ public class CachePolicyController : ControllerBase
             if (existing == null)
                 return NotFound(new ApiError("NotFound", $"Cache policy for route '{routeId}' not found."));
 
+            await _gateway.RemoveAsync(existing);
             _db.CachePolicies.Remove(existing);
             await _db.SaveChangesAsync(cancellationToken);
 
@@ -159,6 +175,11 @@ public class CachePolicyController : ControllerBase
             });
 
             return NoContent();
+        }
+        catch (Exception ex) when (GatewayErrors.ToResult(ex) is { } failure)
+        {
+            _logger.LogWarning(ex, "The gateway change was not applied");
+            return failure;
         }
         catch (Exception ex)
         {

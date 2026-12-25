@@ -71,4 +71,11 @@ public class BlacklistServiceTests
         Assert.Null(entry);
         _mockApisix.Verify(c => c.UpdateBlacklistAsync(It.Is<List<string>>(l => !l.Contains("5.5.5.5"))), Times.Once);
     }
+
+    [Fact]
+    public async Task AddAsync_IPv4MaskAbove32_IsRejected()
+    {
+        // The gateway cannot match it, so accepting it would look like a block that never happens.
+        await Assert.ThrowsAsync<ArgumentException>(() => _service.AddAsync(new BlacklistUpdateRequest { Ip = "10.0.0.0/99" }));
+    }
 }
