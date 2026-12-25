@@ -265,7 +265,7 @@ test.describe('MilkDemo 訂單 API (Orders)', () => {
         console.log(`✅ 取得訂單詳情：ID=${order.id}, 客戶=${order.customerName}`);
     });
 
-    test('PUT /api/orders/{id}/cancel - 取消訂單', async ({ request }) => {
+    test('POST /api/orders/{id}/cancel - 取消訂單', async ({ request }) => {
         const token = await getToken(request);
 
         // Create an order to cancel
@@ -283,12 +283,15 @@ test.describe('MilkDemo 訂單 API (Orders)', () => {
         const order = await createResp.json();
 
         // Cancel it
-        const cancelResp = await request.put(`${DEMO_API_URL}/api/orders/${order.id}/cancel`, {
+        const cancelResp = await request.post(`${DEMO_API_URL}/api/orders/${order.id}/cancel`, {
             headers: { 'Authorization': `Bearer ${token}` }
         });
 
         expect(cancelResp.status()).toBe(200);
-        const cancelled = await cancelResp.json();
+        const cancelledResp = await request.get(`${DEMO_API_URL}/api/orders/${order.id}`, {
+            headers: { 'Authorization': `Bearer ${token}` }
+        });
+        const cancelled = await cancelledResp.json();
         expect(cancelled.status).toBe('Cancelled');
         console.log(`✅ 取消訂單成功：ID=${order.id}`);
     });
@@ -309,8 +312,8 @@ test.describe('MilkDemo Gateway 整合 (API Manager Integration)', () => {
 
         if (status === 200) {
             const body = await response.json();
-            expect(body).toHaveProperty('isHealthy');
-            console.log(`✅ 閘道狀態：healthy=${body.isHealthy}`);
+            expect(body).toHaveProperty('isBackendOnline');
+            console.log(`✅ 閘道狀態：backend=${body.isBackendOnline}, gateway=${body.isGatewayOnline}`);
         } else {
             console.log('⚠️ API Manager 未啟動，閘道狀態回傳 503（預期行為）');
         }
