@@ -29,7 +29,7 @@ public class CachePolicyControllerTests
         _mockAuditLogService = new Mock<IAuditLogService>();
 
         _controller = new CachePolicyController(
-            _dbContext,
+            _dbContext, new GatewayFeatureSync(Mock.Of<IApisixClient>()),
             _mockLogger.Object,
             _mockAuditLogService.Object
         );

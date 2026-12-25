@@ -64,6 +64,7 @@ public class KeyRotationBackgroundService : IHostedService, IDisposable
     {
         using var scope = _scopeFactory.CreateScope();
         var dbContext = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var apisix = scope.ServiceProvider.GetRequiredService<IApisixClient>();
         var notificationService = scope.ServiceProvider.GetService<INotificationService>();
 
         var now = DateTime.UtcNow;
@@ -74,8 +75,20 @@ public class KeyRotationBackgroundService : IHostedService, IDisposable
             .Where(k => k.IsActive && k.ExpiresAt <= now)
             .ToListAsync();
 
-        foreach (var key in expiredKeys)
+        foreach (var key in expiredKeys.ToList())
         {
+            try
+            {
+                await ApiKeyRevocation.RevokeAsync(apisix, dbContext, key);
+            }
+            catch (Exception ex)
+            {
+                // Still accepted by the gateway: keep it active so the next check tries again.
+                _logger.LogError(ex, "Expired API key for {Owner} (ID: {Id}) could not be revoked in APISIX; will retry.", key.Owner, key.Id);
+                expiredKeys.Remove(key);
+                continue;
+            }
+
             key.IsActive = false;
             _logger.LogWarning("API Key for {Owner} (ID: {Id}) has expired and been deactivated.", key.Owner, key.Id);
         }

@@ -14,6 +14,9 @@ COPY --from=build /app/publish .
 
 RUN chown -R app:app /app
 
+# "Urls" in appsettings.json (for local development) overrides ASPNETCORE_URLS, but not URLS.
+ENV URLS=http://+:8080
+
 USER app
 HEALTHCHECK --interval=15s --timeout=5s --start-period=15s --retries=3 \
   CMD curl -f http://localhost:8080/health || exit 1

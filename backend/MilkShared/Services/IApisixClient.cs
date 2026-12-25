@@ -83,4 +83,14 @@ public interface IApisixClient
     Task UpdateGlobalPlugin(string pluginName, object body);
     Task<List<string>> GetWhitelistForRouteAsync(string routeId);
     Task UpdateWhitelistForRouteAsync(string routeId, List<string> whitelist);
+
+    // Targeted updates: change one attribute and leave the rest of the route/upstream untouched
+    Task<System.Text.Json.JsonElement?> GetRoutePluginAsync(string routeId, string pluginName);
+    Task SetRoutePluginAsync(string routeId, string pluginName, object config);
+    Task RemoveRoutePluginAsync(string routeId, string pluginName);
+    Task SetRouteUpstreamAsync(string routeId, string upstreamId);
+    Task<System.Text.Json.JsonElement?> GetUpstreamChecksAsync(string upstreamId);
+    Task SetUpstreamChecksAsync(string upstreamId, object? checks);
+    Task<string?> GetConsumerKeyAsync(string username);
+    Task RemoveConsumerKeyAsync(string username);
 }

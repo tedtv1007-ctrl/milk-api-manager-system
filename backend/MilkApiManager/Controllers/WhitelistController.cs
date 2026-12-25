@@ -161,7 +161,7 @@ namespace MilkApiManager.Controllers
                     return BadRequest(new ApiError("ValidationError", "Invalid action. Use 'add' or 'remove'."));
                 }
 
-                await SyncWhitelistToApisix(routeId);
+                await SyncWhitelistToApisix(routeId, ipAddress, add: request.Action == "add");
 
                 return Ok(new { message = $"IP {request.IpCidr} {request.Action}ed successfully" });
             }
@@ -180,24 +180,32 @@ namespace MilkApiManager.Controllers
             {
                 var parts = value.Split('/');
                 if (parts.Length != 2) return false;
-                if (!System.Net.IPAddress.TryParse(parts[0], out _)) return false;
-                if (!int.TryParse(parts[1], out int mask) || mask < 0 || mask > 128) return false;
-                return true;
+                if (!System.Net.IPAddress.TryParse(parts[0], out var address)) return false;
+                var maxMask = address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128;
+                return int.TryParse(parts[1], out int mask) && mask >= 0 && mask <= maxMask;
             }
 
             return System.Net.IPAddress.TryParse(value, out _);
         }
 
         // Sync current valid whitelist entries for a route to APISIX plugin
-        private async Task SyncWhitelistToApisix(string routeId)
+        private async Task SyncWhitelistToApisix(string routeId, string ipCidr, bool add)
         {
-            // gather valid entries
-            var entries = await _db.WhitelistEntries.Where(w => w.RouteId == routeId)
-                .Where(w => w.ExpiresAt == null || w.ExpiresAt > DateTime.UtcNow)
-                .ToListAsync();
-            var ipList = entries.Select(e => e.IpCidr).Distinct().ToList();
+            List<string> ipList;
+            if (_config.GetValue<bool>("Whitelist:PersistToDatabase"))
+            {
+                ipList = await _db.WhitelistEntries
+                    .Where(w => w.RouteId == routeId)
+                    .Where(w => w.ExpiresAt == null || w.ExpiresAt > DateTime.UtcNow)
+                    .Select(w => w.IpCidr).Distinct().ToListAsync();
+            }
+            else
+            {
+                // Nothing is stored here, so the gateway holds the only copy of the list.
+                ipList = (await _apisixClient.GetWhitelistForRouteAsync(routeId)).Where(ip => ip != ipCidr).ToList();
+                if (add) ipList.Add(ipCidr);
+            }
 
-            // call apisix client to update plugin config for the route
             await _apisixClient.UpdateWhitelistForRouteAsync(routeId, ipList);
 
             _logger.LogInformation("Synced {Count} whitelist entries to APISIX for route {RouteId}", ipList.Count, routeId);

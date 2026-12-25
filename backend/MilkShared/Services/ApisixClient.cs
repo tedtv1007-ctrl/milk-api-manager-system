@@ -2,6 +2,7 @@ using MilkApiManager.Models.Apisix;
 using MilkApiManager.Options;
 using ApisixRoute = MilkApiManager.Models.Apisix.Route;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text;
 using System.Text.Json.Serialization;
 using Microsoft.Extensions.Options;
@@ -10,6 +11,11 @@ namespace MilkApiManager.Services
 {
     public class ApisixClient : IApisixClient
     {
+        private const string TrafficBlocker = "traffic-blocker";
+        private const string BlacklistRuleId = "milk-traffic-blocker";
+        private const string IpRestriction = "ip-restriction";
+        private const string KeyAuth = "key-auth";
+
         private readonly HttpClient _httpClient;
         private readonly ILogger<ApisixClient> _logger;
         private readonly string _adminKey;
@@ -257,22 +263,20 @@ namespace MilkApiManager.Services
 
         public virtual async Task<List<string>> GetBlacklistAsync()
         {
-            var request = CreateRequest(HttpMethod.Get, "plugin_metadata/traffic-blocker");
-            var response = await _httpClient.SendAsync(request);
-            
-            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-            {
-                return new List<string>();
-            }
+            // APISIX 3.11 crashes with a 500 when asked for metadata that was never set, which is the
+            // state of a fresh installation. Listing works, and keeps a real failure distinguishable.
+            using var doc = JsonDocument.Parse(await SendCheckedAsync(HttpMethod.Get, "plugin_metadata"));
 
-            response.EnsureSuccessStatusCode();
-            var json = await response.Content.ReadAsStringAsync();
-            var doc = JsonDocument.Parse(json);
-            
-            if (doc.RootElement.TryGetProperty("value", out var value) && 
-                value.TryGetProperty("blacklist", out var blacklist))
+            if (doc.RootElement.TryGetProperty("list", out var list) && list.ValueKind == JsonValueKind.Array)
             {
-                return JsonSerializer.Deserialize<List<string>>(blacklist.GetRawText()) ?? new List<string>();
+                foreach (var item in list.EnumerateArray())
+                {
+                    if (item.GetProperty("key").GetString()?.EndsWith($"/{TrafficBlocker}") == true &&
+                        item.GetProperty("value").TryGetProperty("blacklist", out var blacklist))
+                    {
+                        return blacklist.Deserialize<List<string>>() ?? new List<string>();
+                    }
+                }
             }
 
             return new List<string>();
@@ -284,7 +288,23 @@ namespace MilkApiManager.Services
             var request = CreateRequest(HttpMethod.Put, "plugin_metadata/traffic-blocker", body);
             var response = await _httpClient.SendAsync(request);
             response.EnsureSuccessStatusCode();
+            await EnsureBlacklistIsEnforcedAsync();
             _logger.LogInformation("Successfully updated traffic-blocker blacklist");
+        }
+
+        /// <summary>
+        /// The metadata only holds the list; APISIX runs a plugin only where it is bound. A global rule
+        /// makes the blacklist apply to every route.
+        /// </summary>
+        private async Task EnsureBlacklistIsEnforcedAsync()
+        {
+            var rules = await GetGlobalRulesTypedAsync();
+            if (rules.Any(r => r.Plugins?.ContainsKey(TrafficBlocker) == true)) return;
+
+            await CreateGlobalRuleAsync(BlacklistRuleId, new GlobalRule
+            {
+                Plugins = new Dictionary<string, object> { [TrafficBlocker] = new { } }
+            });
         }
 
         public virtual async Task UpdateGlobalPlugin(string pluginName, object body)
@@ -295,35 +315,150 @@ namespace MilkApiManager.Services
             _logger.LogInformation("Successfully updated plugin metadata: {PluginName}", pluginName);
         }
 
-        // Whitelist helpers: store per-route whitelist under plugin_metadata/route-whitelist
+        // ========================
+        // Targeted updates (PATCH): change one attribute, leave the rest untouched.
+        // Reading a route into the DTO and writing it back would drop every field the DTO does not model.
+        // ========================
+
+        public virtual async Task<JsonElement?> GetRoutePluginAsync(string routeId, string pluginName) =>
+            await GetAttributeAsync($"routes/{Uri.EscapeDataString(routeId)}", "plugins", pluginName);
+
+        public virtual async Task SetRoutePluginAsync(string routeId, string pluginName, object config)
+        {
+            await SendCheckedAsync(HttpMethod.Patch, $"routes/{Uri.EscapeDataString(routeId)}/plugins/{pluginName}", config);
+            _logger.LogInformation("Set plugin {PluginName} on route {RouteId}", pluginName, routeId);
+        }
+
+        public virtual async Task RemoveRoutePluginAsync(string routeId, string pluginName)
+        {
+            try
+            {
+                // APISIX rejects a null for a plugin that is not there.
+                if (await GetRoutePluginAsync(routeId, pluginName) == null) return;
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                return; // The route is gone, and the plugin with it.
+            }
+
+            await SendCheckedAsync(HttpMethod.Patch, $"routes/{Uri.EscapeDataString(routeId)}",
+                new Dictionary<string, object> { ["plugins"] = new Dictionary<string, object?> { [pluginName] = null } });
+            _logger.LogInformation("Removed plugin {PluginName} from route {RouteId}", pluginName, routeId);
+        }
+
+        public virtual async Task SetRouteUpstreamAsync(string routeId, string upstreamId)
+        {
+            var path = $"routes/{Uri.EscapeDataString(routeId)}";
+            var body = new Dictionary<string, object?> { ["upstream_id"] = upstreamId };
+            if (await GetAttributeAsync(path, "upstream") != null) body["upstream"] = null;
+
+            await SendCheckedAsync(HttpMethod.Patch, path, body);
+            _logger.LogInformation("Pointed route {RouteId} at upstream {UpstreamId}", routeId, upstreamId);
+        }
+
+        public virtual async Task<JsonElement?> GetUpstreamChecksAsync(string upstreamId) =>
+            await GetAttributeAsync($"upstreams/{Uri.EscapeDataString(upstreamId)}", "checks");
+
+        public virtual async Task SetUpstreamChecksAsync(string upstreamId, object? checks)
+        {
+            var path = $"upstreams/{Uri.EscapeDataString(upstreamId)}";
+            if (checks != null)
+            {
+                await SendCheckedAsync(HttpMethod.Patch, $"{path}/checks", checks);
+            }
+            else
+            {
+                try
+                {
+                    if (await GetUpstreamChecksAsync(upstreamId) == null) return;
+                }
+                catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+                {
+                    return;
+                }
+                await SendCheckedAsync(HttpMethod.Patch, path, new Dictionary<string, object?> { ["checks"] = null });
+            }
+            _logger.LogInformation("Updated health checks of upstream {UpstreamId}", upstreamId);
+        }
+
+        public virtual async Task<string?> GetConsumerKeyAsync(string username) =>
+            (await GetConsumerNodeAsync(username))?["plugins"]?[KeyAuth]?["key"]?.GetValue<string>();
+
+        public virtual async Task RemoveConsumerKeyAsync(string username)
+        {
+            // Consumers do not support PATCH. Edit the raw document so unmodelled fields survive.
+            var consumer = await GetConsumerNodeAsync(username);
+            if (consumer?["plugins"] is not JsonObject plugins || !plugins.Remove(KeyAuth)) return;
+
+            // APISIX returns these but rejects them in a PUT.
+            consumer.Remove("create_time");
+            consumer.Remove("update_time");
+
+            await SendCheckedAsync(HttpMethod.Put, $"consumers/{Uri.EscapeDataString(username)}", consumer);
+            _logger.LogInformation("Removed the API key of consumer {Username}", username);
+        }
+
+        private async Task<JsonObject?> GetConsumerNodeAsync(string username)
+        {
+            try
+            {
+                var json = await SendCheckedAsync(HttpMethod.Get, $"consumers/{Uri.EscapeDataString(username)}");
+                return JsonNode.Parse(ExtractValueFromJson(json)) as JsonObject;
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                return null;
+            }
+        }
+
+        private async Task<JsonElement?> GetAttributeAsync(string path, params string[] keys)
+        {
+            using var doc = JsonDocument.Parse(ExtractValueFromJson(await SendCheckedAsync(HttpMethod.Get, path)));
+            var current = doc.RootElement;
+            foreach (var key in keys)
+            {
+                if (current.ValueKind != JsonValueKind.Object || !current.TryGetProperty(key, out current)) return null;
+            }
+            return current.Clone();
+        }
+
+        /// <summary>Sends a request and, on failure, throws with the reason APISIX gave.</summary>
+        private async Task<string> SendCheckedAsync(HttpMethod method, string path, object? body = null)
+        {
+            using var response = await _httpClient.SendAsync(CreateRequest(method, path, body));
+            var content = await response.Content.ReadAsStringAsync();
+            if (!response.IsSuccessStatusCode)
+            {
+                throw new HttpRequestException($"APISIX {method} {path} returned {(int)response.StatusCode}: {content.Trim()}", null, response.StatusCode);
+            }
+            return content;
+        }
+
+        // Per-route whitelist, held in the route's ip-restriction plugin
         public virtual async Task<List<string>> GetWhitelistForRouteAsync(string routeId)
         {
-            var request = CreateRequest(HttpMethod.Get, "plugin_metadata/route-whitelist");
-            var response = await _httpClient.SendAsync(request);
-            if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            try
+            {
+                return await GetRoutePluginAsync(routeId, IpRestriction) is { } plugin && plugin.TryGetProperty("whitelist", out var list)
+                    ? list.Deserialize<List<string>>() ?? new List<string>()
+                    : new List<string>();
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
             {
                 return new List<string>();
             }
-            response.EnsureSuccessStatusCode();
-            var json = await response.Content.ReadAsStringAsync();
-            var doc = JsonDocument.Parse(json);
-            if (doc.RootElement.TryGetProperty("value", out var value) &&
-                value.TryGetProperty(routeId, out var arr))
-            {
-                return JsonSerializer.Deserialize<List<string>>(arr.GetRawText()) ?? new List<string>();
-            }
-            return new List<string>();
         }
 
         public virtual async Task UpdateWhitelistForRouteAsync(string routeId, List<string> whitelist)
         {
-            // fetch existing metadata
-            var bodyDoc = new Dictionary<string, object>();
-            bodyDoc[routeId] = whitelist;
-            var request = CreateRequest(HttpMethod.Put, "plugin_metadata/route-whitelist", bodyDoc);
-            var response = await _httpClient.SendAsync(request);
-            response.EnsureSuccessStatusCode();
-            _logger.LogInformation("Successfully updated route whitelist for {RouteId}", routeId);
+            if (whitelist.Count > 0)
+            {
+                await SetRoutePluginAsync(routeId, IpRestriction, new { whitelist });
+            }
+            else if ((await GetWhitelistForRouteAsync(routeId)).Count > 0)
+            {
+                await RemoveRoutePluginAsync(routeId, IpRestriction);
+            }
         }
 
         public virtual async Task CreateConsumerGroupAsync(string id, ConsumerGroup groupConfig)

@@ -11,12 +11,15 @@ namespace MilkWorker.Tests;
 
 public class KeyRotationBackgroundServiceTests
 {
+    private readonly Mock<IApisixClient> _apisix = new();
+
     private ServiceProvider BuildServiceProvider()
     {
         var services = new ServiceCollection();
         var dbName = $"KeyRotationTests_{Guid.NewGuid()}";
         services.AddDbContext<AppDbContext>(opt => opt.UseInMemoryDatabase(dbName));
         services.AddLogging();
+        services.AddSingleton(_apisix.Object);
         // NotificationService requires IServiceScopeFactory internally, but we just
         // register it with mocked dependencies — the test won't actually hit notification channels
         // since the DB will have no NotificationChannels entries
@@ -232,5 +235,32 @@ public class KeyRotationBackgroundServiceTests
             Assert.True(soonExpire.IsActive);     // 即將到期 → 仍啟用
             Assert.True(healthy.IsActive);        // 健康 → 仍啟用
         }
+    }
+
+    [Fact]
+    public async Task CheckAndProcessKeys_RevokesOnTheGateway_AndRetriesTheOnesThatFail()
+    {
+        var scopeFactory = BuildServiceProvider().GetRequiredService<IServiceScopeFactory>();
+        using (var scope = scopeFactory.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            foreach (var owner in new[] { "unreachable", "ok" })
+            {
+                db.ApiKeys.Add(new ApiKey
+                {
+                    Id = Guid.NewGuid(), KeyHash = owner, Owner = owner, CreatedAt = DateTime.UtcNow.AddDays(-100),
+                    ExpiresAt = DateTime.UtcNow.AddDays(-1), IsActive = true, Scopes = "[]", ContactEmail = ""
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+        _apisix.Setup(a => a.RemoveConsumerKeyAsync("unreachable")).ThrowsAsync(new HttpRequestException("down"));
+
+        await new KeyRotationBackgroundService(scopeFactory, Mock.Of<ILogger<KeyRotationBackgroundService>>()).CheckAndProcessKeysAsync();
+
+        _apisix.Verify(a => a.RemoveConsumerKeyAsync("ok"), Times.Once);
+        using var check = scopeFactory.CreateScope();
+        var active = await check.ServiceProvider.GetRequiredService<AppDbContext>().ApiKeys.Where(k => k.IsActive).Select(k => k.Owner).ToListAsync();
+        Assert.Equal(new[] { "unreachable" }, active);
     }
 }

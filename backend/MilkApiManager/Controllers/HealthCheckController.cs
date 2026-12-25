@@ -16,12 +16,14 @@ namespace MilkApiManager.Controllers;
 public class HealthCheckController : ControllerBase
 {
     private readonly AppDbContext _db;
+    private readonly GatewayFeatureSync _gateway;
     private readonly ILogger<HealthCheckController> _logger;
     private readonly IAuditLogService _auditLogService;
 
-    public HealthCheckController(AppDbContext db, ILogger<HealthCheckController> logger, IAuditLogService auditLogService)
+    public HealthCheckController(AppDbContext db, GatewayFeatureSync gateway, ILogger<HealthCheckController> logger, IAuditLogService auditLogService)
     {
         _db = db;
+        _gateway = gateway;
         _logger = logger;
         _auditLogService = auditLogService;
     }
@@ -79,6 +81,7 @@ public class HealthCheckController : ControllerBase
             config.UpdatedAt = DateTime.UtcNow;
             config.CreatedBy = User.Identity?.Name ?? "System";
 
+            await _gateway.SyncAsync(config, wasEnabled: false);
             _db.HealthCheckConfigs.Add(config);
             await _db.SaveChangesAsync(cancellationToken);
 
@@ -91,6 +94,11 @@ public class HealthCheckController : ControllerBase
             });
 
             return CreatedAtAction(nameof(GetByUpstreamId), new { upstreamId = config.UpstreamId }, config);
+        }
+        catch (Exception ex) when (GatewayErrors.ToResult(ex) is { } failure)
+        {
+            _logger.LogWarning(ex, "The gateway change was not applied");
+            return failure;
         }
         catch (Exception ex)
         {
@@ -109,6 +117,7 @@ public class HealthCheckController : ControllerBase
             if (existing == null)
                 return NotFound(new ApiError("NotFound", $"Health check config for upstream '{upstreamId}' not found."));
 
+            var wasEnabled = existing.IsEnabled;
             existing.ActiveEnabled = update.ActiveEnabled;
             existing.ActiveHttpPath = update.ActiveHttpPath;
             existing.ActiveIntervalSeconds = update.ActiveIntervalSeconds;
@@ -124,6 +133,7 @@ public class HealthCheckController : ControllerBase
             existing.IsEnabled = update.IsEnabled;
             existing.UpdatedAt = DateTime.UtcNow;
 
+            await _gateway.SyncAsync(existing, wasEnabled);
             await _db.SaveChangesAsync(cancellationToken);
 
             await _auditLogService.LogAsync(new AuditLogEntry
@@ -135,6 +145,11 @@ public class HealthCheckController : ControllerBase
             });
 
             return Ok(existing);
+        }
+        catch (Exception ex) when (GatewayErrors.ToResult(ex) is { } failure)
+        {
+            _logger.LogWarning(ex, "The gateway change was not applied");
+            return failure;
         }
         catch (Exception ex)
         {
@@ -153,6 +168,7 @@ public class HealthCheckController : ControllerBase
             if (existing == null)
                 return NotFound(new ApiError("NotFound", $"Health check config for upstream '{upstreamId}' not found."));
 
+            await _gateway.RemoveAsync(existing);
             _db.HealthCheckConfigs.Remove(existing);
             await _db.SaveChangesAsync(cancellationToken);
 
@@ -165,6 +181,11 @@ public class HealthCheckController : ControllerBase
             });
 
             return NoContent();
+        }
+        catch (Exception ex) when (GatewayErrors.ToResult(ex) is { } failure)
+        {
+            _logger.LogWarning(ex, "The gateway change was not applied");
+            return failure;
         }
         catch (Exception ex)
         {

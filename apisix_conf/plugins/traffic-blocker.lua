@@ -30,6 +30,29 @@ function _M.check_schema(conf)
     return core.schema.check(schema, conf)
 end
 
+-- The matcher is rebuilt only when the metadata changes, which replaces the list object.
+local cached_list, cached_matcher
+
+local function get_matcher(blacklist)
+    if cached_list == blacklist then
+        return cached_matcher
+    end
+
+    -- One bad entry would make the whole matcher fail and let everybody in, so drop it instead.
+    local valid = {}
+    for _, entry in ipairs(blacklist) do
+        if core.ip.validate_cidr_or_ip(entry) then
+            core.table.insert(valid, entry)
+        else
+            core.log.error("ignoring invalid blacklist entry: ", entry)
+        end
+    end
+
+    cached_matcher = #valid > 0 and core.ip.create_ip_matcher(valid) or nil
+    cached_list = blacklist
+    return cached_matcher
+end
+
 function _M.access(conf, ctx)
     local ip = core.request.get_remote_client_ip(ctx)
     
@@ -39,11 +62,9 @@ function _M.access(conf, ctx)
         return
     end
 
-    local blacklist = metadata.value.blacklist
-    for _, blocked_ip in ipairs(blacklist) do
-        if ip == blocked_ip then
-            return 403, {message = conf.block_message}
-        end
+    local matcher = get_matcher(metadata.value.blacklist)
+    if matcher and matcher:match(ip) then
+        return 403, {message = conf.block_message}
     end
 end
 

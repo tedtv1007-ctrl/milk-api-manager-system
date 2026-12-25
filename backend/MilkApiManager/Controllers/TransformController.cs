@@ -22,12 +22,14 @@ public class TransformController : ControllerBase
     };
 
     private readonly AppDbContext _db;
+    private readonly GatewayFeatureSync _gateway;
     private readonly ILogger<TransformController> _logger;
     private readonly IAuditLogService _auditLogService;
 
-    public TransformController(AppDbContext db, ILogger<TransformController> logger, IAuditLogService auditLogService)
+    public TransformController(AppDbContext db, GatewayFeatureSync gateway, ILogger<TransformController> logger, IAuditLogService auditLogService)
     {
         _db = db;
+        _gateway = gateway;
         _logger = logger;
         _auditLogService = auditLogService;
     }
@@ -72,17 +74,17 @@ public class TransformController : ControllerBase
         if (rule == null)
             return BadRequest(new ApiError("ValidationError", "Request body is required."));
 
-        if (!ValidPhases.Contains(rule.Phase))
-            return BadRequest(new ApiError("ValidationError", $"Phase must be one of: {string.Join(", ", ValidPhases)}"));
-
-        if (!ValidOperations.Contains(rule.OperationType))
-            return BadRequest(new ApiError("ValidationError", $"OperationType must be one of: {string.Join(", ", ValidOperations)}"));
+        if (Validate(rule) is { } error)
+            return BadRequest(error);
 
         try
         {
             rule.CreatedAt = DateTime.UtcNow;
             rule.UpdatedAt = DateTime.UtcNow;
             rule.CreatedBy = User.Identity?.Name ?? "System";
+
+            var current = await RulesOfRouteAsync(rule.RouteId, cancellationToken);
+            await _gateway.SyncTransformsAsync(rule.RouteId, current, current.Append(rule).ToList());
 
             _db.RequestTransformRules.Add(rule);
             await _db.SaveChangesAsync(cancellationToken);
@@ -97,6 +99,11 @@ public class TransformController : ControllerBase
 
             return CreatedAtAction(nameof(GetByRouteId), new { routeId = rule.RouteId }, rule);
         }
+        catch (Exception ex) when (GatewayErrors.ToResult(ex) is { } failure)
+        {
+            _logger.LogWarning(ex, "The gateway change was not applied");
+            return failure;
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error creating transform rule for route {RouteId}", rule.RouteId);
@@ -108,6 +115,9 @@ public class TransformController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.OperatorOrAbove)]
     public async Task<IActionResult> Update(int id, [FromBody] RequestTransformRule update, CancellationToken cancellationToken)
     {
+        if (Validate(update) is { } error)
+            return BadRequest(error);
+
         try
         {
             var existing = await _db.RequestTransformRules.FindAsync(new object[] { id }, cancellationToken);
@@ -122,6 +132,8 @@ public class TransformController : ControllerBase
             existing.IsEnabled = update.IsEnabled;
             existing.UpdatedAt = DateTime.UtcNow;
 
+            var current = await RulesOfRouteAsync(existing.RouteId, cancellationToken);
+            await _gateway.SyncTransformsAsync(existing.RouteId, current, current.Select(r => r.Id == id ? existing : r).ToList());
             await _db.SaveChangesAsync(cancellationToken);
 
             await _auditLogService.LogAsync(new AuditLogEntry
@@ -133,6 +145,11 @@ public class TransformController : ControllerBase
             });
 
             return Ok(existing);
+        }
+        catch (Exception ex) when (GatewayErrors.ToResult(ex) is { } failure)
+        {
+            _logger.LogWarning(ex, "The gateway change was not applied");
+            return failure;
         }
         catch (Exception ex)
         {
@@ -151,6 +168,9 @@ public class TransformController : ControllerBase
             if (existing == null)
                 return NotFound(new ApiError("NotFound", $"Transform rule with ID {id} not found."));
 
+            var current = await RulesOfRouteAsync(existing.RouteId, cancellationToken);
+            await _gateway.SyncTransformsAsync(existing.RouteId, current, current.Where(r => r.Id != id).ToList());
+
             _db.RequestTransformRules.Remove(existing);
             await _db.SaveChangesAsync(cancellationToken);
 
@@ -164,10 +184,30 @@ public class TransformController : ControllerBase
 
             return NoContent();
         }
+        catch (Exception ex) when (GatewayErrors.ToResult(ex) is { } failure)
+        {
+            _logger.LogWarning(ex, "The gateway change was not applied");
+            return failure;
+        }
         catch (Exception ex)
         {
             _logger.LogError(ex, "Error deleting transform rule {Id}", id);
             return StatusCode(500, new ApiError("InternalError", "An unexpected error occurred."));
         }
+    }
+
+    // All rules of a phase share one APISIX plugin, so every change sends the route's complete set.
+    private Task<List<RequestTransformRule>> RulesOfRouteAsync(string routeId, CancellationToken cancellationToken) =>
+        _db.RequestTransformRules.AsNoTracking().Where(r => r.RouteId == routeId).ToListAsync(cancellationToken);
+
+    private static ApiError? Validate(RequestTransformRule rule)
+    {
+        if (!ValidPhases.Contains(rule.Phase))
+            return new ApiError("ValidationError", $"Phase must be one of: {string.Join(", ", ValidPhases)}");
+
+        if (!ValidOperations.Contains(rule.OperationType))
+            return new ApiError("ValidationError", $"OperationType must be one of: {string.Join(", ", ValidOperations)}");
+
+        return null;
     }
 }

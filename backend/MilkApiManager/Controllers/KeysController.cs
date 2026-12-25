@@ -1,5 +1,4 @@
 using System;
-using System.Security.Cryptography;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -121,7 +120,7 @@ namespace MilkApiManager.Controllers
                 var apiKey = new ApiKey
                 {
                     Id = Guid.NewGuid(),
-                    KeyHash = ComputeHash(newKey),
+                    KeyHash = ApiKeyRevocation.ComputeHash(newKey),
                     Owner = request.Owner,
                     CreatedAt = DateTime.UtcNow,
                     ExpiresAt = DateTime.UtcNow.AddDays(validityDays),
@@ -166,7 +165,7 @@ namespace MilkApiManager.Controllers
 
                 if (existingKey != null)
                 {
-                    existingKey.KeyHash = ComputeHash(newKey);
+                    existingKey.KeyHash = ApiKeyRevocation.ComputeHash(newKey);
                     existingKey.LastRotatedAt = DateTime.UtcNow;
                     await _dbContext.SaveChangesAsync();
                 }
@@ -197,21 +196,19 @@ namespace MilkApiManager.Controllers
                 return NotFound(new { Error = $"API Key with ID {id} not found." });
             }
 
+            try
+            {
+                await ApiKeyRevocation.RevokeAsync(_apisixClient, _dbContext, key);
+            }
+            catch (HttpRequestException)
+            {
+                return StatusCode(502, new ApiError("GatewayError", "APISIX could not be reached or refused the change. The key is still valid; try again."));
+            }
+
             key.IsActive = false;
             await _dbContext.SaveChangesAsync();
 
             return NoContent();
-        }
-
-        /// <summary>
-        /// 計算金鑰 SHA256 Hash（僅儲存 Hash，不儲存明文）
-        /// </summary>
-        private static string ComputeHash(string input)
-        {
-            using var sha256 = SHA256.Create();
-            var bytes = System.Text.Encoding.UTF8.GetBytes(input);
-            var hash = sha256.ComputeHash(bytes);
-            return Convert.ToBase64String(hash);
         }
     }
 }

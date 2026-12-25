@@ -290,6 +290,7 @@ else
 builder.Services.AddHttpClient<IAuditLogService, AuditLogService>().AddStandardResilienceHandler();
 builder.Services.AddHttpClient<IPrometheusService, PrometheusService>().AddStandardResilienceHandler();
 builder.Services.AddSingleton<ILoadTestService, LoadTestService>();
+builder.Services.AddScoped<GatewayFeatureSync>();
 builder.Services.AddScoped<ApisixSyncOutboxService>();
 builder.Services.AddScoped<ApisixSyncOutboxProcessor>();
 builder.Services.AddScoped<BlacklistConsistencyService>();

@@ -6,22 +6,21 @@ const { test, expect } = require('@playwright/test');
  *
  * 前置條件：
  * - MilkDemo.Api 在 http://127.0.0.1:5003 運行
- * - MilkDemo.WebApp 在 http://127.0.0.1:5002 運行
+ * - MilkDemo.WebApp 在 http://localhost:5002 運行
  */
 
-const DEMO_UI_URL = 'http://127.0.0.1:5002';
+// Must be localhost: the demo API's CORS policy does not allow the 127.0.0.1 origin.
+const DEMO_UI_URL = 'http://localhost:5002';
 
 /** Helper: Login via UI */
 async function loginAsAdmin(page) {
     await page.goto(`${DEMO_UI_URL}/login`);
-    await page.waitForSelector('input[placeholder*="Username"], input[type="text"]', { timeout: 30000 });
-    await page.fill('input[placeholder*="Username"], input[type="text"]', 'admin');
-    await page.fill('input[placeholder*="Password"], input[type="password"]', 'admin');
-    await page.click('button:has-text("LOGIN"), button:has-text("Sign In"), button[type="submit"]');
+    await page.waitForSelector('input[placeholder="Enter username"]', { timeout: 30000 });
+    await page.fill('input[placeholder="Enter username"]', 'admin');
+    await page.fill('input[type="password"]', 'admin');
+    await page.click('button[type="submit"]');
     // Wait for navigation to dashboard
-    await page.waitForURL(`${DEMO_UI_URL}/`, { timeout: 15000 }).catch(() => {
-        // Blazor WASM may take time to hydrate
-    });
+    await page.waitForURL(`${DEMO_UI_URL}/`, { timeout: 15000 });
     await page.waitForTimeout(2000);
 }
 
@@ -56,10 +55,10 @@ test.describe('MilkDemo UI - 登入流程', () => {
         await page.waitForLoadState('networkidle');
         await page.waitForTimeout(3000);
 
-        await page.fill('input[placeholder*="Username"], input[type="text"]', 'admin');
-        await page.fill('input[placeholder*="Password"], input[type="password"]', 'wrongpass');
-        await page.click('button:has-text("LOGIN"), button:has-text("Sign In"), button[type="submit"]');
-        await page.waitForTimeout(2000);
+        await page.fill('input[placeholder="Enter username"]', 'admin');
+        await page.fill('input[type="password"]', 'wrongpass');
+        await page.click('button[type="submit"]');
+        await expect(page.locator('.error-msg')).toBeVisible();
 
         await page.screenshot({ path: 'test-results/demo-login-error.png' });
         console.log('✅ 錯誤密碼測試完成');
@@ -162,9 +161,9 @@ test.describe('MilkDemo UI - 商品 CRUD 操作', () => {
         await page.goto(`${DEMO_UI_URL}/products`);
         await page.waitForTimeout(3000);
 
-        // Check for known seed product names
+        // Newest first and paged, so products added by other tests can push some seeds to page 2
         const content = await page.textContent('body');
-        expect(content).toMatch(/Premium Milk|Low-Fat Yogurt|Cheddar Cheese/i);
+        expect(content).toMatch(/Premium Milk|Low-Fat Yogurt|Cheddar Cheese|Butter Cookies|Green Tea|Coffee Beans|Organic Honey|Dark Chocolate|Oat Milk|Sparkling Water/i);
 
         await page.screenshot({ path: 'test-results/demo-products-list.png' });
         console.log('✅ 商品列表顯示種子資料');

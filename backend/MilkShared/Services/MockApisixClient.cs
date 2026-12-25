@@ -173,6 +173,59 @@ namespace MilkApiManager.Services
             _whitelists[routeId] = whitelist;
         }
 
+        // --- Targeted updates ---
+        public override Task<JsonElement?> GetRoutePluginAsync(string routeId, string pluginName) =>
+            Task.FromResult<JsonElement?>(FindRoute(routeId).Plugins?.TryGetValue(pluginName, out var config) == true
+                ? JsonSerializer.SerializeToElement(config) : null);
+
+        public override Task SetRoutePluginAsync(string routeId, string pluginName, object config)
+        {
+            var route = FindRoute(routeId);
+            route.Plugins = new Dictionary<string, object>(route.Plugins ?? new()) { [pluginName] = config };
+            return Task.CompletedTask;
+        }
+
+        public override Task RemoveRoutePluginAsync(string routeId, string pluginName)
+        {
+            if (_routes.TryGetValue(routeId, out var route)) route.Plugins?.Remove(pluginName);
+            return Task.CompletedTask;
+        }
+
+        public override Task SetRouteUpstreamAsync(string routeId, string upstreamId)
+        {
+            var route = FindRoute(routeId);
+            route.UpstreamId = upstreamId;
+            route.Upstream = null;
+            return Task.CompletedTask;
+        }
+
+        public override Task<JsonElement?> GetUpstreamChecksAsync(string upstreamId) =>
+            Task.FromResult<JsonElement?>(FindUpstream(upstreamId).Checks is { } checks ? JsonSerializer.SerializeToElement(checks) : null);
+
+        public override Task SetUpstreamChecksAsync(string upstreamId, object? checks)
+        {
+            if (checks != null) FindUpstream(upstreamId).Checks = checks;
+            else if (_upstreams.TryGetValue(upstreamId, out var upstream)) upstream.Checks = null;
+            return Task.CompletedTask;
+        }
+
+        public override Task<string?> GetConsumerKeyAsync(string username) =>
+            Task.FromResult(_consumers.TryGetValue(username, out var consumer) && consumer.Plugins?.TryGetValue("key-auth", out var config) == true
+                ? JsonSerializer.SerializeToNode(config)?["key"]?.GetValue<string>() : null);
+
+        public override Task RemoveConsumerKeyAsync(string username)
+        {
+            if (_consumers.TryGetValue(username, out var consumer)) consumer.Plugins?.Remove("key-auth");
+            return Task.CompletedTask;
+        }
+
+        // Like APISIX, changing something that does not exist is a 404.
+        private static ApisixRoute FindRoute(string id) => _routes.TryGetValue(id, out var route) ? route : throw NotFound($"routes/{id}");
+
+        private static StandaloneUpstream FindUpstream(string id) => _upstreams.TryGetValue(id, out var upstream) ? upstream : throw NotFound($"upstreams/{id}");
+
+        private static HttpRequestException NotFound(string path) => new($"APISIX {path} not found", null, System.Net.HttpStatusCode.NotFound);
+
         // --- Consumer Groups ---
         public override async Task CreateConsumerGroupAsync(string id, ConsumerGroup groupConfig)
         {

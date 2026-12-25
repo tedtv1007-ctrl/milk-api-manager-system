@@ -32,7 +32,7 @@ public class CircuitBreakerControllerTests
 
         _controller = new CircuitBreakerController(
             _dbContext,
-            _mockApisixClient.Object,
+            new GatewayFeatureSync(_mockApisixClient.Object),
             _mockLogger.Object,
             _mockAuditLogService.Object
         );

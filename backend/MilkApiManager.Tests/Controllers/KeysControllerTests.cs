@@ -258,4 +258,63 @@ public class KeysControllerTests
         var result = await _controller.DeleteKey(Guid.NewGuid());
         Assert.IsType<NotFoundObjectResult>(result);
     }
+
+    private async Task<Guid> SeedKey(string plainKey, int validDays = 30)
+    {
+        var hash = Convert.ToBase64String(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(plainKey)));
+        var key = new ApiKey
+        {
+            Id = Guid.NewGuid(), KeyHash = hash, Owner = "alice", CreatedAt = DateTime.UtcNow,
+            ExpiresAt = DateTime.UtcNow.AddDays(validDays), IsActive = true, Scopes = "[]", ContactEmail = ""
+        };
+        _dbContext.ApiKeys.Add(key);
+        await _dbContext.SaveChangesAsync();
+        return key.Id;
+    }
+
+    [Fact]
+    public async Task DeleteKey_RemovesTheKeyFromTheGateway()
+    {
+        var id = await SeedKey("k1");
+
+        await _controller.DeleteKey(id);
+
+        _mockApisixClient.Verify(c => c.RemoveConsumerKeyAsync("alice"), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteKey_SupersededKey_LeavesTheOwnersCurrentKeyWorking()
+    {
+        var old = await SeedKey("old");
+        await SeedKey("current");
+        _mockApisixClient.Setup(c => c.GetConsumerKeyAsync("alice")).ReturnsAsync("current");
+
+        await _controller.DeleteKey(old);
+
+        _mockApisixClient.Verify(c => c.RemoveConsumerKeyAsync(It.IsAny<string>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task DeleteKey_CurrentKey_IsRevokedEvenIfOlderKeysAreStillActive()
+    {
+        await SeedKey("old");
+        var current = await SeedKey("current");
+        _mockApisixClient.Setup(c => c.GetConsumerKeyAsync("alice")).ReturnsAsync("current");
+
+        await _controller.DeleteKey(current);
+
+        _mockApisixClient.Verify(c => c.RemoveConsumerKeyAsync("alice"), Times.Once);
+    }
+
+    [Fact]
+    public async Task DeleteKey_GatewayFailure_IsReportedAndTheKeyStaysActive()
+    {
+        var id = await SeedKey("k1");
+        _mockApisixClient.Setup(c => c.RemoveConsumerKeyAsync("alice")).ThrowsAsync(new HttpRequestException("down"));
+
+        var result = await _controller.DeleteKey(id);
+
+        Assert.Equal(502, Assert.IsType<ObjectResult>(result).StatusCode);
+        Assert.True((await _dbContext.ApiKeys.AsNoTracking().SingleAsync()).IsActive);
+    }
 }

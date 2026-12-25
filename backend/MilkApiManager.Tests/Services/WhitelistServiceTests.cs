@@ -241,4 +241,18 @@ public class WhitelistServiceTests
         Assert.Equal(2, result.Count);
         _mockApisix.Verify(a => a.GetWhitelistForRouteAsync("route-x"), Times.Once);
     }
+
+    [Fact]
+    public async Task WithoutPersistence_AddAndRemove_EditTheListHeldByTheGateway()
+    {
+        var config = new ConfigurationBuilder().Build();
+        var service = new WhitelistService(_mockApisix.Object, _db, config, _mockAudit.Object, _mockLogger.Object);
+        _mockApisix.Setup(a => a.GetWhitelistForRouteAsync("r")).ReturnsAsync(() => new List<string> { "1.1.1.1" });
+
+        await service.AddAsync("r", new WhitelistUpdateRequest { IpCidr = "2.2.2.2" });
+        await service.RemoveAsync("r", new WhitelistUpdateRequest { IpCidr = "1.1.1.1" });
+
+        _mockApisix.Verify(a => a.UpdateWhitelistForRouteAsync("r", new List<string> { "1.1.1.1", "2.2.2.2" }), Times.Once);
+        _mockApisix.Verify(a => a.UpdateWhitelistForRouteAsync("r", new List<string>()), Times.Once);
+    }
 }

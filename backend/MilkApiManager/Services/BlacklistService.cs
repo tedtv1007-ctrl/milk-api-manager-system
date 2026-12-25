@@ -147,9 +147,9 @@ public class BlacklistService : IBlacklistService
         {
             var parts = value.Split('/');
             if (parts.Length != 2) return false;
-            if (!IPAddress.TryParse(parts[0], out _)) return false;
-            if (!int.TryParse(parts[1], out int mask) || mask < 0 || mask > 128) return false;
-            return true;
+            if (!IPAddress.TryParse(parts[0], out var address)) return false;
+            var maxMask = address.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128;
+            return int.TryParse(parts[1], out int mask) && mask >= 0 && mask <= maxMask;
         }
 
         return IPAddress.TryParse(value, out _);

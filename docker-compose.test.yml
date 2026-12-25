@@ -83,6 +83,45 @@ services:
       milk-backend:
         condition: service_healthy
 
+  milk-demo-api:
+    build:
+      context: ./demo
+      dockerfile: MilkDemo.Api/Dockerfile
+    restart: "no"
+    environment:
+      - ASPNETCORE_ENVIRONMENT=Development
+      - Jwt__Secret=${JWT_SECRET:-milk-demo-jwt-secret-key-change-in-production-32chars!}
+      - Jwt__Issuer=MilkDemo
+      - Jwt__Audience=MilkDemoClients
+      - MilkApiManager__BaseUrl=http://milk-backend:8080
+      - MilkApiManager__ApiKey=${API_AUTH_KEY:-milk-admin-secret-key-change-me}
+    ports:
+      - "5003:8080"
+    healthcheck:
+      test: [ "CMD-SHELL", "curl -f http://localhost:8080/health || exit 1" ]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks:
+      - test
+    depends_on:
+      milk-backend:
+        condition: service_healthy
+
+  milk-demo-webapp:
+    build:
+      context: ./demo
+      dockerfile: MilkDemo.WebApp/Dockerfile
+    restart: "no"
+    ports:
+      - "5002:80"
+    networks:
+      - test
+    depends_on:
+      milk-demo-api:
+        condition: service_healthy
+
 networks:
   test:
     driver: bridge
