@@ -21,7 +21,11 @@ public class GatewayFeatureControllersTests
     private readonly AppDbContext _db = new(new DbContextOptionsBuilder<AppDbContext>().UseInMemoryDatabase(Guid.NewGuid().ToString()).Options);
     private readonly GatewayFeatureSync _sync;
 
-    public GatewayFeatureControllersTests() => _sync = new GatewayFeatureSync(_apisix.Object);
+    public GatewayFeatureControllersTests()
+    {
+        _apisix.Setup(a => a.UpstreamExistsAsync(It.IsAny<string>())).ReturnsAsync(true);
+        _sync = new GatewayFeatureSync(_apisix.Object);
+    }
 
     private T WithUser<T>(T controller) where T : ControllerBase
     {

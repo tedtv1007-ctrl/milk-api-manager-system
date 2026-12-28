@@ -29,7 +29,7 @@ public class CanaryReleaseControllerTests
         _mockAuditLogService = new Mock<IAuditLogService>();
 
         _controller = new CanaryReleaseController(
-            _dbContext, new GatewayFeatureSync(Mock.Of<IApisixClient>()),
+            _dbContext, new GatewayFeatureSync(Mock.Of<IApisixClient>(a => a.UpstreamExistsAsync(It.IsAny<string>()) == Task.FromResult(true))),
             _mockLogger.Object,
             _mockAuditLogService.Object
         );

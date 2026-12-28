@@ -111,15 +111,22 @@ local function process_node(node, parts, idx, regex, replace, on_replace)
     end
 end
 
+local BLOCKED_BODY = '{"message":"The response was withheld because its sensitive data could not be masked."}'
+
 function _M.access(conf, ctx)
-    -- A compressed body cannot be parsed and would reach the client unmasked.
+    -- A compressed body cannot be parsed, so ask for a plain one.
     core.request.set_header(ctx, "Accept-Encoding", "identity")
 end
 
 function _M.header_filter(conf, ctx)
-    if ngx.header.content_encoding then
-        core.log.error("response is compressed, PII cannot be masked")
-        return
+    local encoding = ngx.header.content_encoding
+    if encoding and encoding ~= "identity" then
+        -- The upstream compressed anyway. Withhold the response rather than let the data through.
+        core.log.error("response is compressed, PII cannot be masked; withholding it")
+        ctx.pii_masker_blocked = true
+        ngx.status = 502
+        ngx.header.content_encoding = nil
+        ngx.header.content_type = "application/json"
     end
 
     -- Masking changes the length, so the upstream's Content-Length no longer applies.
@@ -127,7 +134,9 @@ function _M.header_filter(conf, ctx)
 end
 
 function _M.body_filter(conf, ctx)
-    if ngx.header.content_encoding then
+    if ctx.pii_masker_blocked then
+        -- Drop every upstream chunk and send the explanation once, at the end.
+        ngx.arg[1] = ngx.arg[2] and BLOCKED_BODY or nil
         return
     end
 

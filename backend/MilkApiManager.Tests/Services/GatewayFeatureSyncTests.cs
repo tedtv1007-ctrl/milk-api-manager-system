@@ -18,6 +18,7 @@ public class GatewayFeatureSyncTests
         _apisix.Setup(a => a.SetRoutePluginAsync("r1", It.IsAny<string>(), It.IsAny<object>()))
             .Callback<string, string, object>((_, plugin, config) => _sent[plugin] = JsonSerializer.SerializeToElement(config))
             .Returns(Task.CompletedTask);
+        _apisix.Setup(a => a.UpstreamExistsAsync(It.IsAny<string>())).ReturnsAsync(true);
         _sync = new GatewayFeatureSync(_apisix.Object);
     }
 
@@ -137,6 +138,20 @@ public class GatewayFeatureSyncTests
         AssertSent("traffic-split", """
             {"rules":[{"weighted_upstreams":[{"upstream_id":"c1","weight":10},{"upstream_id":"s1","weight":90}]}]}
             """);
+    }
+
+    /// <summary>APISIX accepts a split to an unknown upstream and then fails every request on the route.</summary>
+    [Theory]
+    [InlineData("s1", false)]
+    [InlineData("c1", true)]
+    public async Task Canary_UnknownUpstream_IsAValidationErrorAndSendsNothing(string missing, bool wasActive)
+    {
+        _apisix.Setup(a => a.UpstreamExistsAsync(missing)).ReturnsAsync(false);
+
+        var ex = await Assert.ThrowsAsync<GatewayValidationException>(() => _sync.SyncAsync(Canary(), wasActive));
+
+        Assert.Contains($"'{missing}'", ex.Message);
+        Assert.Empty(_sent);
     }
 
     [Fact]

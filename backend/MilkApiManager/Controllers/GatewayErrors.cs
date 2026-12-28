@@ -14,7 +14,7 @@ internal static class GatewayErrors
         GatewayConflictException => new ConflictObjectResult(new ApiError("Conflict", ex.Message)),
         HttpRequestException { StatusCode: HttpStatusCode.BadRequest } => Result(400, "GatewayRejected", ex.Message),
         HttpRequestException { StatusCode: HttpStatusCode.NotFound } => Result(404, "NotFound", ex.Message),
-        HttpRequestException => Result(502, "GatewayError", "APISIX did not accept the change; nothing was saved."),
+        HttpRequestException => Result(502, "GatewayError", "APISIX did not confirm the change; nothing was saved."),
         _ => null
     };
 

@@ -356,6 +356,19 @@ namespace MilkApiManager.Services
             _logger.LogInformation("Pointed route {RouteId} at upstream {UpstreamId}", routeId, upstreamId);
         }
 
+        public virtual async Task<bool> UpstreamExistsAsync(string upstreamId)
+        {
+            try
+            {
+                await SendCheckedAsync(HttpMethod.Get, $"upstreams/{Uri.EscapeDataString(upstreamId)}");
+                return true;
+            }
+            catch (HttpRequestException ex) when (ex.StatusCode == System.Net.HttpStatusCode.NotFound)
+            {
+                return false;
+            }
+        }
+
         public virtual async Task<JsonElement?> GetUpstreamChecksAsync(string upstreamId) =>
             await GetAttributeAsync($"upstreams/{Uri.EscapeDataString(upstreamId)}", "checks");
 
@@ -425,13 +438,29 @@ namespace MilkApiManager.Services
         /// <summary>Sends a request and, on failure, throws with the reason APISIX gave.</summary>
         private async Task<string> SendCheckedAsync(HttpMethod method, string path, object? body = null)
         {
-            using var response = await _httpClient.SendAsync(CreateRequest(method, path, body));
+            using var response = await SendAsync(CreateRequest(method, path, body));
             var content = await response.Content.ReadAsStringAsync();
             if (!response.IsSuccessStatusCode)
             {
                 throw new HttpRequestException($"APISIX {method} {path} returned {(int)response.StatusCode}: {content.Trim()}", null, response.StatusCode);
             }
             return content;
+        }
+
+        /// <summary>
+        /// The resilience handler reports timeouts and an open circuit with Polly exceptions. To callers
+        /// they are the same thing as an unreachable gateway.
+        /// </summary>
+        private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request)
+        {
+            try
+            {
+                return await _httpClient.SendAsync(request);
+            }
+            catch (Polly.ExecutionRejectedException ex)
+            {
+                throw new HttpRequestException($"APISIX did not answer {request.Method} {request.RequestUri}: {ex.Message}", ex);
+            }
         }
 
         // Per-route whitelist, held in the route's ip-restriction plugin

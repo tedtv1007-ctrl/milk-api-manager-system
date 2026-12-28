@@ -179,8 +179,19 @@ public class GatewayFeatureSync
 
     // ---- Canary release -> traffic-split ----
 
-    public Task SyncAsync(CanaryRelease release, bool wasActive) =>
-        SyncRoutePluginAsync(release.RouteId, "traffic-split", Build(release), wasActive);
+    public async Task SyncAsync(CanaryRelease release, bool wasActive)
+    {
+        var split = Build(release);
+
+        // APISIX accepts a split to an unknown upstream and then fails every request on the route.
+        foreach (var upstreamId in new[] { release.StableUpstreamId, release.CanaryUpstreamId })
+        {
+            if (!await _apisix.UpstreamExistsAsync(upstreamId))
+                throw new GatewayValidationException($"Upstream '{upstreamId}' does not exist.");
+        }
+
+        await SyncRoutePluginAsync(release.RouteId, "traffic-split", split, wasActive);
+    }
 
     public Task RemoveAsync(CanaryRelease release) => _apisix.RemoveRoutePluginAsync(release.RouteId, "traffic-split");
 

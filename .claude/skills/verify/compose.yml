@@ -1,0 +1,69 @@
+name: milkverify
+x-env: &env
+  ASPNETCORE_ENVIRONMENT: Development
+  DOTNET_ENVIRONMENT: Development
+  ConnectionStrings__DefaultConnection: "Host=milk-db;Port=5432;Database=milk_db;Username=milk_user;Password=milk_password;SSL Mode=Disable"
+  APISIX_ADMIN_URL: http://apisix:9180/apisix/admin/
+  APISIX_ADMIN_KEY: edd1c9f034335f136f87ad84b625c88b
+  API_AUTH_KEY: verify-local-key
+  JWT_SECRET: verify-local-jwt-secret-at-least-32-chars!!
+  USE_DEMO_AUTH: "true"
+services:
+  etcd:
+    image: quay.io/coreos/etcd:v3.5.15
+    environment: [ETCD_ADVERTISE_CLIENT_URLS=http://0.0.0.0:2379, ETCD_LISTEN_CLIENT_URLS=http://0.0.0.0:2379]
+    networks: [v]
+  apisix:
+    image: apache/apisix:3.11.0-debian
+    restart: on-failure
+    volumes:
+      - ../../../apisix_conf/config.yaml:/usr/local/apisix/conf/config.yaml:ro
+      - ../../../apisix_conf/plugins/pii-masker.lua:/usr/local/apisix/apisix/plugins/pii-masker.lua:ro
+      - ../../../apisix_conf/plugins/traffic-blocker.lua:/usr/local/apisix/apisix/plugins/traffic-blocker.lua:ro
+    depends_on: [etcd]
+    ports: ["127.0.0.1:19080:9080","127.0.0.1:19180:9180"]
+    networks: [v]
+  milk-db:
+    image: postgres:17-alpine
+    environment: {POSTGRES_USER: milk_user, POSTGRES_PASSWORD: milk_password, POSTGRES_DB: milk_db}
+    healthcheck: {test: [CMD-SHELL, "pg_isready -U milk_user -d milk_db"], interval: 3s, retries: 20}
+    networks: [v]
+  migrate:
+    image: milkverify-backend
+    build: {context: "../../../backend", dockerfile: MilkApiManager/Dockerfile}
+    command: ["--migrate-only"]
+    environment: *env
+    depends_on: {milk-db: {condition: service_healthy}}
+    networks: [v]
+  backend:
+    image: milkverify-backend
+    environment: *env
+    ports: ["127.0.0.1:15001:8080"]
+    depends_on: {migrate: {condition: service_completed_successfully}}
+    networks: [v]
+  worker:
+    build: {context: "../../../backend", dockerfile: MilkWorker/Dockerfile}
+    environment: *env
+    depends_on: {migrate: {condition: service_completed_successfully}}
+    profiles: [worker]
+    networks: [v]
+  up1: &up
+    image: python:3-alpine
+    command: python /u.py
+    environment: {NAME: stable}
+    volumes: ["./upstream.py:/u.py:ro"]
+    networks: {v: {ipv4_address: 172.30.77.101}}
+  up2:
+    <<: *up
+    environment: {NAME: canary}
+    networks: {v: {ipv4_address: 172.30.77.102}}
+  c1: &c
+    image: milkverify-backend
+    entrypoint: ["sleep","infinity"]
+    healthcheck: {disable: true}
+    networks: {v: {ipv4_address: 172.30.77.50}}
+  c2:
+    <<: *c
+    networks: {v: {ipv4_address: 172.30.77.200}}
+networks:
+  v: {ipam: {config: [{subnet: 172.30.77.0/24, ip_range: 172.30.77.0/27}]}}

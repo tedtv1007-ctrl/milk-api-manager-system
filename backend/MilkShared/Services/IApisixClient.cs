@@ -89,6 +89,7 @@ public interface IApisixClient
     Task SetRoutePluginAsync(string routeId, string pluginName, object config);
     Task RemoveRoutePluginAsync(string routeId, string pluginName);
     Task SetRouteUpstreamAsync(string routeId, string upstreamId);
+    Task<bool> UpstreamExistsAsync(string upstreamId);
     Task<System.Text.Json.JsonElement?> GetUpstreamChecksAsync(string upstreamId);
     Task SetUpstreamChecksAsync(string upstreamId, object? checks);
     Task<string?> GetConsumerKeyAsync(string username);
